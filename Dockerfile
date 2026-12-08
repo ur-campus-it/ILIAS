@@ -12,7 +12,8 @@ WORKDIR /app
 
 # Install dependencies
 RUN /tmp/setup_node
-RUN apt update; apt upgrade; apt install -y wget default-jdk ssmtp ghostscript nano nodejs python3
+RUN apt update; apt upgrade; apt install -y wget default-jdk ssmtp ghostscript nano nodejs python3 shibboleth-sp-common shibboleth-sp-utils
+
 RUN php /tmp/setup_composer --install-dir=/usr/local/bin --filename=composer
 
 RUN install-php-extensions gd dom xsl pdo pdo_mysql curl json simplexml libxml xml zip imagick mbstring xmlrpc soap ldap
@@ -44,6 +45,11 @@ RUN sed -i '$ d' /etc/apache2/sites-enabled/000-default.conf && \
     echo 'CustomLog ${APACHE_LOG_DIR}/access.log combined_with_xff' >> /etc/apache2/sites-enabled/000-default.conf && \
     echo "RemoteIPHeader X-Forwarded-For" >> /etc/apache2/sites-enabled/000-default.conf && \
     echo "RemoteIPTrustedProxy 192.168.0.0/16" >> /etc/apache2/sites-enabled/000-default.conf && \
+    echo "<Location ~ \"/shib_login.php\">" >> /etc/apache2/sites-enabled/000-default.conf && \
+    echo "AuthType shibboleth" >> /etc/apache2/sites-enabled/000-default.conf && \
+    echo "ShibRequireSession On" >> /etc/apache2/sites-enabled/000-default.conf && \
+    echo "require valid-user" >> /etc/apache2/sites-enabled/000-default.conf && \
+    echo "</Location>" >> /etc/apache2/sites-enabled/000-default.conf && \
     echo "</VirtualHost>" >> /etc/apache2/sites-enabled/000-default.conf
 
 # Apply apache httpd configuration.
