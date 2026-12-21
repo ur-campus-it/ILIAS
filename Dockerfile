@@ -1,4 +1,4 @@
-FROM php:8.3.37-apache
+FROM php:8.3.38-apache
 
 ARG DEBIAN_FRONTEND=noninteractive
 
