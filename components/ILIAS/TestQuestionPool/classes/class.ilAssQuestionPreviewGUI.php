@@ -18,15 +18,14 @@
 
 declare(strict_types=1);
 
-use ILIAS\HTTP\Services as HTTPServices;
 use ILIAS\TestQuestionPool\QuestionPoolDIC;
 use ILIAS\UI\Factory as UIFactory;
-use ILIAS\Refinery\Factory as Refinery;
 use ILIAS\Refinery\Random\Group as RandomGroup;
 use ILIAS\Refinery\Random\Seed\RandomSeed;
 use ILIAS\Refinery\Random\Seed\GivenSeed;
 use ILIAS\Refinery\Transformation;
 use ILIAS\GlobalScreen\Services as GlobalScreen;
+use ILIAS\Style\Content\Service as ContentStyle;
 use ILIAS\TestQuestionPool\RequestDataCollector;
 
 /**
@@ -72,6 +71,8 @@ class ilAssQuestionPreviewGUI
      */
     private array $additional_cmds = [];
 
+    private AccessQuestionPageResource $access_question_page_resource;
+
     public function __construct(
         private readonly ilCtrl $ctrl,
         private readonly ilRbacSystem $rbac_system,
@@ -83,15 +84,14 @@ class ilAssQuestionPreviewGUI
         private readonly ilDBInterface $db,
         private readonly RandomGroup $random_group,
         private readonly GlobalScreen $global_screen,
-        private readonly HTTPServices $http,
-        private readonly Refinery $refinery,
+        private readonly ContentStyle $content_style,
         private readonly int $parent_obj_ref_id
     ) {
-        $this->tpl->addCss(ilObjStyleSheet::getContentStylePath(0));
-        $this->tpl->addCss(ilObjStyleSheet::getSyntaxStylePath());
+        $this->content_style->gui()->addCss($this->tpl, $parent_obj_ref_id);
 
         $local_dic = QuestionPoolDIC::dic();
         $this->request_data_collector = $local_dic['request_data_collector'];
+        $this->access_question_page_resource = new AccessQuestionPageResource($this->db);
     }
 
     public function setInfoMessage(string $message): void
@@ -192,6 +192,7 @@ class ilAssQuestionPreviewGUI
             case 'ilassgenfeedbackpagegui':
                 if ($this->ctrl->getCmd() === 'displayMediaFullscreen') {
                     $this->displayMediaFullscreenCmd();
+                    break;
                 }
                 (new ilAssQuestionFeedbackPageObjectCommandForwarder(
                     $this->question_obj,
@@ -343,15 +344,44 @@ class ilAssQuestionPreviewGUI
 
     public function displayMediaFullscreenCmd(): void
     {
-        $page_id = $this->request_data_collector->int('pg_id');
-        if ($page_id === 0) {
+        $feedback_id = $this->request_data_collector->int('pg_id');
+        if ($feedback_id === 0) {
             return;
         }
 
-        (new ilPageObjectGUI(
-            $this->ctrl->getCmdClass() === 'ilassgenfeedbackpagegui' ? 'qfbg' : 'qfbs',
-            $page_id
-        ))->displayMediaFullscreen();
+        if (!$this->question_obj->feedbackOBJ->checkFeedbackParent($feedback_id)) {
+            $this->tpl->setOnScreenMessage(
+                ilGlobalTemplateInterface::MESSAGE_TYPE_FAILURE,
+                $this->lng->txt('obj_not_found'),
+                true
+            );
+            $this->ctrl->redirect($this, self::CMD_SHOW);
+            return;
+        }
+
+        $mob_id = $this->request_data_collector->int('mob_id');
+        $page_parent_type = strtolower($this->ctrl->getCmdClass()) === strtolower(ilAssGenFeedbackPageGUI::class)
+            ? ilAssQuestionFeedback::PAGE_OBJECT_TYPE_GENERIC_FEEDBACK
+            : ilAssQuestionFeedback::PAGE_OBJECT_TYPE_SPECIFIC_FEEDBACK;
+
+        if (
+            ilPageObject::lookupParentId($feedback_id, $page_parent_type) !== $this->question_obj->getId()
+            || !$this->access_question_page_resource->isMediaObjectUsedByPage(
+                $page_parent_type,
+                $feedback_id,
+                $mob_id
+            )
+        ) {
+            $this->tpl->setOnScreenMessage(
+                ilGlobalTemplateInterface::MESSAGE_TYPE_FAILURE,
+                $this->lng->txt('obj_not_found'),
+                true
+            );
+            $this->ctrl->redirect($this, self::CMD_SHOW);
+            return;
+        }
+
+        (new ilPageObjectGUI($page_parent_type, $feedback_id))->displayMediaFullscreen();
     }
 
     private function populateToolbar(): void
@@ -373,7 +403,7 @@ class ilAssQuestionPreviewGUI
 
         $this->toolbar->addComponent(
             $this->ui_factory->button()->standard(
-                $this->lng->txt('qpl_reset_preview'),
+                $this->lng->txt('reset_preview'),
                 $this->ctrl->getLinkTargetByClass(ilAssQuestionPreviewGUI::class, self::CMD_RESET)
             )
         );
@@ -391,6 +421,13 @@ class ilAssQuestionPreviewGUI
         $page_gui->setEditPreview(true);
         $page_gui->setEnabledTabs(false);
 
+        $page_gui->setStyleId(
+            $this->content_style
+                ->domain()
+                ->styleForRefId($this->parent_obj_ref_id)
+                ->getEffectiveStyleId()
+        );
+
         $this->question_gui->setPreviewSession($this->preview_session);
         $question = $this->question_gui->getObject();
         $question->setShuffler($this->getQuestionAnswerShuffler());
@@ -403,7 +440,7 @@ class ilAssQuestionPreviewGUI
 
         $page_gui->setQuestionHTML([$this->question_obj->getId() => $question_html]);
 
-        $page_gui->setPresentationTitle($this->question_obj->getTitleForHTMLOutput());
+        $page_gui->setPresentationTitle($this->question_obj->getTitle());
 
         $tpl->setVariable('QUESTION_OUTPUT', $page_gui->preview());
         // \ilPageObjectGUI::preview sets an undefined tab, so the "question" tab has to be activated again

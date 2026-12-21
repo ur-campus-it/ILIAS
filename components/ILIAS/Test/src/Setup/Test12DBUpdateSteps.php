@@ -35,6 +35,70 @@ class Test12DBUpdateSteps implements \ilDatabaseUpdateSteps
 
     public function step_1(): void
     {
+        if ($this->db->tableColumnExists('tst_tests', 'highscore_enabled')) {
+            $this->db->dropTableColumn('tst_tests', 'highscore_enabled');
+        }
+    }
+
+    public function step_2(): void
+    {
+        if ($this->db->tableColumnExists('tst_tests', 'highscore_anon')) {
+            $this->db->dropTableColumn('tst_tests', 'highscore_anon');
+        }
+    }
+
+    public function step_3(): void
+    {
+        if ($this->db->tableColumnExists('tst_tests', 'highscore_achieved_ts')) {
+            $this->db->dropTableColumn('tst_tests', 'highscore_achieved_ts');
+        }
+    }
+
+    public function step_4(): void
+    {
+        if ($this->db->tableColumnExists('tst_tests', 'highscore_score')) {
+            $this->db->dropTableColumn('tst_tests', 'highscore_score');
+        }
+    }
+
+    public function step_5(): void
+    {
+        if ($this->db->tableColumnExists('tst_tests', 'highscore_percentage')) {
+            $this->db->dropTableColumn('tst_tests', 'highscore_percentage');
+        }
+    }
+
+    public function step_6(): void
+    {
+        if ($this->db->tableColumnExists('tst_tests', 'highscore_wtime')) {
+            $this->db->dropTableColumn('tst_tests', 'highscore_wtime');
+        }
+    }
+
+    public function step_7(): void
+    {
+        if ($this->db->tableColumnExists('tst_tests', 'highscore_own_table')) {
+            $this->db->dropTableColumn('tst_tests', 'highscore_own_table');
+        }
+    }
+
+    public function step_8(): void
+    {
+        if ($this->db->tableColumnExists('tst_tests', 'highscore_top_table')) {
+            $this->db->dropTableColumn('tst_tests', 'highscore_top_table');
+        }
+    }
+
+    public function step_9(): void
+    {
+        if ($this->db->tableColumnExists('tst_tests', 'highscore_top_num')) {
+            $this->db->dropTableColumn('tst_tests', 'highscore_top_num');
+        }
+    }
+
+
+    public function step_10(): void
+    {
         // 1. Ensure that a new column for IP ranges is present
         if (!$this->db->tableColumnExists('tst_test_settings', 'ip_ranges')) {
             $this->db->addTableColumn('tst_test_settings', 'ip_ranges', ['type' => \ilDBConstants::T_TEXT, 'length' => 4000, 'default' => null]);
@@ -56,7 +120,7 @@ class Test12DBUpdateSteps implements \ilDatabaseUpdateSteps
         );
     }
 
-    public function step_2(): void
+    public function step_11(): void
     {
         // 1. Ensure that a new column for IP ranges is present
         if (!$this->db->tableColumnExists('tst_test_settings', 'ip_ranges')) {
@@ -126,7 +190,7 @@ class Test12DBUpdateSteps implements \ilDatabaseUpdateSteps
         $this->db->dropTableColumn('tst_test_settings', 'ip_range_to');
     }
 
-    public function step_3(): void
+    public function step_12(): void
     {
         if ($this->db->tableColumnExists('tst_invited_user', 'ip_ranges')) {
             return;
@@ -148,7 +212,7 @@ class Test12DBUpdateSteps implements \ilDatabaseUpdateSteps
         );
     }
 
-    public function step_4(): void
+    public function step_13(): void
     {
         // 1. Ensure that a new column for IP ranges is present
         if (!$this->db->tableColumnExists('tst_invited_user', 'ip_ranges')) {

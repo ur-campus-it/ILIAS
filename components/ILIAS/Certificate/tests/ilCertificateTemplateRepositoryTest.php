@@ -18,6 +18,8 @@
 
 declare(strict_types=1);
 
+use PHPUnit\Framework\MockObject\Stub;
+
 class ilCertificateTemplateRepositoryTest extends ilCertificateBaseTestCase
 {
     public function testCertificateWillBeSavedToTheDatabase(): void
@@ -28,16 +30,17 @@ class ilCertificateTemplateRepositoryTest extends ilCertificateBaseTestCase
             ->disableOriginalConstructor()
             ->getMock();
 
-        $objectDataCache = $this->getMockBuilder(ilObjectDataCache::class)
-            ->disableOriginalConstructor()
-            ->getMock();
+        /** @var ilObjectDataCache&Stub $objectDataCache */
+        $objectDataCache = $this->createStub(ilObjectDataCache::class);
 
         $objectDataCache->method('lookUpType')->willReturn('crs');
 
         $database->method('nextId')
             ->willReturn(10);
 
-        $database->method('insert')
+        $database
+            ->expects($this->once())
+            ->method('insert')
             ->with(
                 'il_cert_template',
                 [
@@ -81,11 +84,11 @@ class ilCertificateTemplateRepositoryTest extends ilCertificateBaseTestCase
 
     public function testFetchCertificateTemplatesByObjId(): void
     {
-        $logger = $this->getMockBuilder(ilLogger::class)
-            ->disableOriginalConstructor()
-            ->getMock();
+        /** @var ilLogger&Stub $logger */
+        $logger = $this->createStub(ilLogger::class);
 
-        $database = $this->createMock(ilDBInterface::class);
+        /** @var ilDBInterface&Stub $database */
+        $database = $this->createStub(ilDBInterface::class);
         $consecutive = [
             [
                 'id' => 1,
@@ -122,9 +125,8 @@ class ilCertificateTemplateRepositoryTest extends ilCertificateBaseTestCase
             }
         );
 
-        $objectDataCache = $this->getMockBuilder(ilObjectDataCache::class)
-            ->disableOriginalConstructor()
-            ->getMock();
+        /** @var ilObjectDataCache&Stub $objectDataCache */
+        $objectDataCache = $this->createStub(ilObjectDataCache::class);
 
         $objectDataCache->method('lookUpType')->willReturn('crs');
 
@@ -138,11 +140,11 @@ class ilCertificateTemplateRepositoryTest extends ilCertificateBaseTestCase
 
     public function testFetchCurrentlyActiveCertificate(): void
     {
-        $logger = $this->getMockBuilder(ilLogger::class)
-            ->disableOriginalConstructor()
-            ->getMock();
+        /** @var ilLogger&Stub $logger */
+        $logger = $this->createStub(ilLogger::class);
 
-        $database = $this->createMock(ilDBInterface::class);
+        /** @var ilDBInterface&Stub $database */
+        $database = $this->createStub(ilDBInterface::class);
         $consecutive = [
             [
                 'id' => 1,
@@ -179,9 +181,8 @@ class ilCertificateTemplateRepositoryTest extends ilCertificateBaseTestCase
             }
         );
 
-        $objectDataCache = $this->getMockBuilder(ilObjectDataCache::class)
-            ->disableOriginalConstructor()
-            ->getMock();
+        /** @var ilObjectDataCache&Stub $objectDataCache */
+        $objectDataCache = $this->createStub(ilObjectDataCache::class);
 
         $objectDataCache->method('lookUpType')->willReturn('crs');
 
@@ -194,11 +195,11 @@ class ilCertificateTemplateRepositoryTest extends ilCertificateBaseTestCase
 
     public function testFetchPreviousCertificate(): void
     {
-        $logger = $this->getMockBuilder(ilLogger::class)
-            ->disableOriginalConstructor()
-            ->getMock();
+        /** @var ilLogger&Stub $logger */
+        $logger = $this->createStub(ilLogger::class);
 
-        $database = $this->createMock(ilDBInterface::class);
+        /** @var ilDBInterface&Stub $database */
+        $database = $this->createStub(ilDBInterface::class);
         $consecutive = [
                 [
                     'id' => 1,
@@ -235,9 +236,8 @@ class ilCertificateTemplateRepositoryTest extends ilCertificateBaseTestCase
             }
         );
 
-        $objectDataCache = $this->getMockBuilder(ilObjectDataCache::class)
-            ->disableOriginalConstructor()
-            ->getMock();
+        /** @var ilObjectDataCache&Stub $objectDataCache */
+        $objectDataCache = $this->createStub(ilObjectDataCache::class);
 
         $objectDataCache->method('lookUpType')->willReturn('crs');
 
@@ -251,49 +251,41 @@ class ilCertificateTemplateRepositoryTest extends ilCertificateBaseTestCase
     public function testDeleteTemplateFromDatabase(): void
     {
         $database = $this->createMock(ilDBInterface::class);
+        /** @var ilLogger&Stub $logger */
+        $logger = $this->createStub(ilLogger::class);
+        /** @var ilObjectDataCache&Stub $object_data_cache */
+        $object_data_cache = $this->createStub(ilObjectDataCache::class);
 
-        $logger = $this->getMockBuilder(ilLogger::class)
-            ->disableOriginalConstructor()
-            ->getMock();
-
-        $quote_consecutive = [
-            [10, 'integer'],
-            [200, 'integer']
-        ];
         $database->method('quote')->willReturnCallback(
-            function (int $v, string $type) use (&$quote_consecutive) {
-                list($expected, $type) = array_shift($quote_consecutive);
-                $this->assertEquals('integer', $type);
-                $this->assertEquals($expected, $v);
-                return (string) ($v);
-            }
+            static fn(int $value, string $type): string => (string) $value
         );
 
+        $captured_sql_string = null;
+        $database
+            ->expects($this->once())
+            ->method('manipulate')
+            ->willReturnCallback(static function (string $sql) use (&$captured_sql_string): int {
+                $captured_sql_string = $sql;
+                return 1;
+            });
 
-        $database->method('query')
-            ->with('
-DELETE FROM il_cert_template
-WHERE id = 10
-AND obj_id = 200');
-
-        $objectDataCache = $this->getMockBuilder(ilObjectDataCache::class)
-            ->disableOriginalConstructor()
-            ->getMock();
-
-        $objectDataCache->method('lookUpType')->willReturn('crs');
-
-        $repository = new ilCertificateTemplateDatabaseRepository($database, $logger, $objectDataCache);
+        $repository = new ilCertificateTemplateDatabaseRepository($database, $logger, $object_data_cache);
 
         $repository->deleteTemplate(10, 200);
+
+        $this->assertSame(
+            'UPDATE il_cert_template SET deleted = 1, currently_active = 0 WHERE id = 10 AND obj_id = 200',
+            trim(preg_replace('/\s+/', ' ', $captured_sql_string))
+        );
     }
 
     public function testActivatePreviousCertificate(): void
     {
-        $logger = $this->getMockBuilder(ilLogger::class)
-            ->disableOriginalConstructor()
-            ->getMock();
+        /** @var ilLogger&Stub $logger */
+        $logger = $this->createStub(ilLogger::class);
 
-        $database = $this->createMock(ilDBInterface::class);
+        /** @var ilDBInterface&Stub $database */
+        $database = $this->createStub(ilDBInterface::class);
 
         $quote_consecutive = [
             [10, 'integer'],
@@ -301,7 +293,7 @@ AND obj_id = 200');
         ];
         $database->method('quote')->willReturnCallback(
             function (int $v, string $type) use (&$quote_consecutive) {
-                list($expected, $type) = array_shift($quote_consecutive);
+                [$expected, $type] = array_shift($quote_consecutive);
                 $this->assertEquals('integer', $type);
                 $this->assertEquals($expected, $v);
                 return (string) ($v);
@@ -351,15 +343,14 @@ AND obj_id = 200');
         $database->method('query')->willReturnCallback(
             function (string $v) use (&$query_consecutive) {
                 $expected = array_shift($query_consecutive);
-                $v = trim(str_replace(array("\n", "\r"), ' ', $v))  ;
+                $v = trim(str_replace(["\n", "\r"], ' ', $v))  ;
                 $this->assertEquals($expected, $v);
-                return $this->createMock(ilDBStatement::class);
+                return $this->createStub(ilDBStatement::class);
             },
         );
 
-        $objectDataCache = $this->getMockBuilder(ilObjectDataCache::class)
-            ->disableOriginalConstructor()
-            ->getMock();
+        /** @var ilObjectDataCache&Stub $objectDataCache */
+        $objectDataCache = $this->createStub(ilObjectDataCache::class);
 
         $objectDataCache->method('lookUpType')->willReturn('crs');
 
@@ -372,16 +363,15 @@ AND obj_id = 200');
 
     public function testFetchAllObjectIdsByType(): void
     {
-        $logger = $this->getMockBuilder(ilLogger::class)
-            ->disableOriginalConstructor()
-            ->getMock();
+        /** @var ilLogger&Stub $logger */
+        $logger = $this->createStub(ilLogger::class);
 
-        $objectDataCache = $this->getMockBuilder(ilObjectDataCache::class)
-            ->disableOriginalConstructor()
-            ->getMock();
+        /** @var ilObjectDataCache&Stub $objectDataCache */
+        $objectDataCache = $this->createStub(ilObjectDataCache::class);
 
 
-        $database = $this->createMock(ilDBInterface::class);
+        /** @var ilDBInterface&Stub $database */
+        $database = $this->createStub(ilDBInterface::class);
         $consecutive = [
             [
                 'id' => 1,
@@ -432,17 +422,17 @@ AND obj_id = 200');
 
         $database = $this->createMock(ilDBInterface::class);
 
-        $logger = $this->getMockBuilder(ilLogger::class)
-            ->disableOriginalConstructor()
-            ->getMock();
+        /** @var ilLogger&Stub $logger */
+        $logger = $this->createStub(ilLogger::class);
 
-        $database->method('quote')
+        $database
+            ->expects($this->once())
+            ->method('quote')
             ->with(10, 'integer')
             ->willReturn('10');
 
-        $objectDataCache = $this->getMockBuilder(ilObjectDataCache::class)
-            ->disableOriginalConstructor()
-            ->getMock();
+        /** @var ilObjectDataCache&Stub $objectDataCache */
+        $objectDataCache = $this->createStub(ilObjectDataCache::class);
 
         $database->method('fetchAssoc')
             ->willReturn([]);
@@ -461,17 +451,17 @@ AND obj_id = 200');
     {
         $database = $this->createMock(ilDBInterface::class);
 
-        $logger = $this->getMockBuilder(ilLogger::class)
-            ->disableOriginalConstructor()
-            ->getMock();
+        /** @var ilLogger&Stub $logger */
+        $logger = $this->createStub(ilLogger::class);
 
-        $database->method('quote')
+        $database
+            ->expects($this->once())
+            ->method('quote')
             ->with(10, 'integer')
             ->willReturn(10);
 
-        $objectDataCache = $this->getMockBuilder(ilObjectDataCache::class)
-            ->disableOriginalConstructor()
-            ->getMock();
+        /** @var ilObjectDataCache&Stub $objectDataCache */
+        $objectDataCache = $this->createStub(ilObjectDataCache::class);
 
         $database->method('fetchAssoc')
             ->willReturn([]);

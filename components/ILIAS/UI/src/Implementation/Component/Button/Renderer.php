@@ -143,7 +143,7 @@ class Renderer extends AbstractComponentRenderer
             }
         }
 
-        $tooltip_embedding = $this->getTooltipRenderer()->maybeGetTooltipEmbedding(...$component->getHelpTopics());
+        $tooltip_embedding = $this->getTooltipRenderer()->getHelpTopicTooltipEmbedding(...$component->getHelpTopics());
         if ($tooltip_embedding) {
             $component = $component->withAdditionalOnLoadCode($tooltip_embedding[1]);
         }
@@ -177,7 +177,6 @@ class Renderer extends AbstractComponentRenderer
     {
         parent::registerResources($registry);
         $registry->register('assets/js/button.js');
-        $registry->register("./assets/js/moment-with-locales.min.js");
     }
 
     protected function renderClose(Component\Button\Close $component): string
@@ -265,7 +264,7 @@ class Renderer extends AbstractComponentRenderer
             $tpl->parseCurrentBlock();
         }
 
-        $tooltip_embedding = $this->getTooltipRenderer()->maybeGetTooltipEmbedding(...$component->getHelpTopics());
+        $tooltip_embedding = $this->getTooltipRenderer()->getHelpTopicTooltipEmbedding(...$component->getHelpTopics());
         if ($tooltip_embedding) {
             $component = $component->withAdditionalOnLoadCode($tooltip_embedding[1]);
             $tooltip_id = $this->createId();

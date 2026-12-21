@@ -55,7 +55,7 @@ class BasicPersistence implements Persistence
         $this->taskHashToTaskContainerId = new \SplObjectStorage();
     }
 
-    protected function gc(): void
+    public function garbageCollection(): void
     {
         $atom = $this->db->buildAtomQuery();
 
@@ -155,11 +155,8 @@ class BasicPersistence implements Persistence
      */
     public function getBucketIdsOfUser(int $user_id, string $order_by = "id", string $order_direction = "ASC"): array
     {
-        // Garbage Collection
-        $random = new \Random\Randomizer();
-
-        if ($random->getInt(1, 100) === 1) {
-            $this->gc();
+        if ((new \Random\Randomizer())->getInt(0, 100) === 1) {
+            $this->garbageCollection();
         }
 
         return BucketContainer::where(['user_id' => $user_id])
@@ -192,9 +189,10 @@ class BasicPersistence implements Persistence
      */
     public function getBucketIdsByState(int $state): array
     {
-        $buckets = BucketContainer::where(['state' => $state])->get();
-
-        return array_map(fn(BucketContainer $bucket_container): int => $bucket_container->getId(), $buckets);
+        return array_map(
+            static fn(BucketContainer $bucket_container): int => $bucket_container->getId(),
+            BucketContainer::where(['state' => $state])->get()
+        );
     }
 
     /**
@@ -204,7 +202,7 @@ class BasicPersistence implements Persistence
     protected function saveObserver(Bucket $bucket): void
     {
         // If the instance has a known container we use it, otherwise we create a new container.
-        if ($this->bucketHashToObserverContainerId->contains($bucket)) {
+        if ($this->bucketHashToObserverContainerId->offsetExists($bucket)) {
             $bucketContainer = new BucketContainer($this->bucketHashToObserverContainerId[$bucket], $this->connector);
         } else {
             $bucketContainer = new BucketContainer(0, $this->connector);
@@ -245,7 +243,7 @@ class BasicPersistence implements Persistence
     protected function saveTask(Task $task, int $bucketId): void
     {
         // If the instance has a known container we use it, otherwise we create a new container.
-        if ($this->taskHashToTaskContainerId->contains($task)) {
+        if ($this->taskHashToTaskContainerId->offsetExists($task)) {
             $taskContainer = new TaskContainer($this->taskHashToTaskContainerId[$task]);
         } else {
             $taskContainer = new TaskContainer(0);
@@ -308,7 +306,7 @@ class BasicPersistence implements Persistence
     protected function saveValue(Value $value, int $bucketId, int $position): void
     {
         // If we have previous values to task associations we delete them.
-        if ($this->valueHashToValueContainerId->contains($value)) {
+        if ($this->valueHashToValueContainerId->offsetExists($value)) {
             $valueContainer = new ValueContainer($this->valueHashToValueContainerId[$value], $this->connector);
         } else {
             $valueContainer = new ValueContainer(0, $this->connector);
@@ -341,7 +339,7 @@ class BasicPersistence implements Persistence
      */
     public function getBucketContainerId(Bucket $bucket): int
     {
-        if (!$this->bucketHashToObserverContainerId->contains($bucket)) {
+        if (!$this->bucketHashToObserverContainerId->offsetExists($bucket)) {
             throw new SerializationException("Could not resolve container id of task: "
                 . print_r($bucket, true));
         }
@@ -355,7 +353,7 @@ class BasicPersistence implements Persistence
      */
     protected function getTaskContainerId(Task $task): int
     {
-        if (!$this->taskHashToTaskContainerId->contains($task)) {
+        if (!$this->taskHashToTaskContainerId->offsetExists($task)) {
             throw new SerializationException("Could not resolve container id of task: "
                 . print_r($task, true));
         }
@@ -368,7 +366,7 @@ class BasicPersistence implements Persistence
      */
     protected function getValueContainerId(Value $value): int
     {
-        if (!$this->valueHashToValueContainerId->contains($value)) {
+        if (!$this->valueHashToValueContainerId->offsetExists($value)) {
             throw new SerializationException("Could not resolve container id of value: "
                 . print_r($value, true));
         }
@@ -397,7 +395,13 @@ class BasicPersistence implements Persistence
         $bucket->setDescription($bucketContainer->getDescription());
         $bucket->setOverallPercentage($bucketContainer->getPercentage());
         $bucket->setLastHeartbeat($bucketContainer->getLastHeartbeat());
-        $bucket->setTask($this->loadTask($bucketContainer->getRootTaskid(), $bucket, $bucketContainer));
+        $root_task_id = $bucketContainer->getRootTaskid();
+        if ($root_task_id === null) {
+            throw new SerializationException(
+                "The requested bucket with container id $bucket_container_id has no root task."
+            );
+        }
+        $bucket->setTask($this->loadTask($root_task_id, $bucket, $bucketContainer));
 
         $this->bucketHashToObserverContainerId[$bucket] = $bucket_container_id;
 
@@ -418,6 +422,11 @@ class BasicPersistence implements Persistence
         $factory = $DIC->backgroundTasks()->taskFactory();
         /** @var TaskContainer $taskContainer */
         $taskContainer = TaskContainer::find($taskContainerId);
+        if (!$taskContainer instanceof TaskContainer) {
+            throw new SerializationException(
+                "The requested task with container id $taskContainerId could not be found in the database."
+            );
+        }
         /** @noinspection PhpIncludeInspection */
         /** @var Task $task */
         $task = $factory->createTask($taskContainer->getClassName());
@@ -446,14 +455,22 @@ class BasicPersistence implements Persistence
     private function loadValue($valueContainerId, Bucket $bucket, BucketContainer $bucketContainer): Value
     {
         global $DIC;
+        $registry = $DIC->backgroundTasks()->registry();
         $factory = $DIC->backgroundTasks()->injector();
 
         /** @var ValueContainer $valueContainer */
         $valueContainer = ValueContainer::find($valueContainerId);
+        if (!$valueContainer instanceof ValueContainer) {
+            throw new SerializationException(
+                "The requested value with container id $valueContainerId could not be found in the database."
+            );
+        }
         /** @noinspection PhpIncludeInspection */
 
         /** @var Value $value */
-        $value = $factory->createInstance($valueContainer->getClassName());
+        $value = $registry->isRegistered($valueContainer->getClassName())
+            ? $registry->newValue($valueContainer->getClassName())
+            : $factory->createInstance($valueContainer->getClassName());
 
         $value->unserialize($valueContainer->getSerialized());
         if ($valueContainer->getHasParenttask() !== 0) {

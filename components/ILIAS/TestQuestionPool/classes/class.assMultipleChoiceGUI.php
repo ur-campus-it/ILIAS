@@ -709,9 +709,7 @@ class assMultipleChoiceGUI extends assQuestionGUI implements ilGuiQuestionScorin
 
         $types = $this->request_data_collector->int('types');
         $this->object->setMultilineAnswerSetting($types);
-
-        $choice = $this->request_data_collector->raw('choice');
-        if (isset($choice['imagename']) && is_array($choice['imagename']) && $types === 1) {
+        if ($types === 1) {
             $this->object->setIsSingleline(true);
             $this->tpl->setOnScreenMessage('info', $this->lng->txt('info_answer_type_change'), true);
         } else {
@@ -727,6 +725,18 @@ class assMultipleChoiceGUI extends assQuestionGUI implements ilGuiQuestionScorin
 
     public function writeAnswerSpecificPostData(ilPropertyFormGUI $form): void
     {
+        $picturefiles = array_reduce(
+            $this->object->getAnswers(),
+            function (array $c, ASS_AnswerMultipleResponseImage $v): array {
+                if (!empty($v->getImage())) {
+                    $c[md5($v->getImage())] = $v->getImage();
+                }
+
+                return $c;
+            },
+            []
+        );
+
         // Delete all existing answers and create new answers from the form data
         $this->object->flushAnswers();
 
@@ -752,7 +762,9 @@ class assMultipleChoiceGUI extends assQuestionGUI implements ilGuiQuestionScorin
 
         foreach ($choice['answer'] as $index => $answertext) {
             $answertext = htmlentities($answertext);
-            $picturefile = $choice['imagename'][$index] ?? null;
+            $picturefile = isset($choice['imagenamehash'][$index])
+                ? $picturefiles[$choice['imagenamehash'][$index]]
+                : null;
             $file_org_name = $_FILES['choice']['name']['image'][$index] ?? '';
             $file_temp_name = $_FILES['choice']['tmp_name']['image'][$index] ?? '';
 
@@ -763,7 +775,7 @@ class assMultipleChoiceGUI extends assQuestionGUI implements ilGuiQuestionScorin
                 if (in_array($suffix, ['jpg', 'jpeg', 'png', 'gif'])) {
                     // upload image
                     $filename = $this->object->buildHashedImageFilename($file_org_name);
-                    if ($this->object->setImageFile($filename, $file_temp_name) === 0) {
+                    if ($this->object->updateImageFile($filename, $file_temp_name) === 0) {
                         $picturefile = $filename;
                     }
                 }
@@ -777,6 +789,20 @@ class assMultipleChoiceGUI extends assQuestionGUI implements ilGuiQuestionScorin
                 $picturefile,
                 $choice['answer_id'][$index]
             );
+
+            if ($file_temp_name !== '') {
+                // check suffix
+                $parts = explode(".", $file_org_name);
+                $suffix = strtolower(array_pop($parts));
+                if (in_array($suffix, ["jpg", "jpeg", "png", "gif"])) {
+                    // upload image
+                    $this->object->updateImageFile(
+                        $index,
+                        $this->object->buildHashedImageFilename($file_org_name),
+                        $file_temp_name
+                    );
+                }
+            }
         }
 
         if ($this->rebuild_thumbnails) {
@@ -902,7 +928,8 @@ class assMultipleChoiceGUI extends assQuestionGUI implements ilGuiQuestionScorin
         $aggregate = [];
         foreach ($answers_defined_on_question as $answer) {
             $aggregated_info_for_answer = [];
-            $aggregated_info_for_answer['answertext'] = $answer->getAnswerText();
+            $aggregated_info_for_answer['answertext'] = $this
+                ->buildAnswerPresentationForStatistics($answer);
             $aggregated_info_for_answer['count_checked'] = 0;
 
             foreach ($relevant_answers_chosen as $relevant_answer) {
@@ -917,6 +944,28 @@ class assMultipleChoiceGUI extends assQuestionGUI implements ilGuiQuestionScorin
             $aggregate[] = $aggregated_info_for_answer;
         }
         return $aggregate;
+    }
+
+    private function buildAnswerPresentationForStatistics(
+        ASS_AnswerMultipleResponseImage $answer
+    ): string {
+        $answer_text = '';
+        $answer_elements = [];
+        if ($answer->hasImage()) {
+            $answer_elements[] = $this->ui->factory()->image()->standard(
+                $this->object->getImagePathWeb() . $answer->getImage(),
+                $answer->getAnswertext()
+            );
+            $answer_text = '<br>';
+        }
+
+        if ($answer->getAnswertext() !== '') {
+            $answer_elements[] = $this->ui->factory()->legacy()->content(
+                $answer_text . $answer->getAnswertext()
+            );
+        }
+
+        return $this->ui->renderer()->render($answer_elements);
     }
 
     private function populateSpecificFeedbackInline($user_solution, $answer_id, $template): void
@@ -993,8 +1042,7 @@ class assMultipleChoiceGUI extends assQuestionGUI implements ilGuiQuestionScorin
         foreach ($this->aggregateAnswers($relevantAnswers, $this->object->getAnswers()) as $ans) {
             $answers[] = [
                 'answer' => $ans['answertext'],
-                'frequency' => $ans['count_checked'],
-                'sanitized' => true
+                'frequency' => $ans['count_checked']
             ];
         }
 

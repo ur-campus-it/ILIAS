@@ -20,32 +20,29 @@ declare(strict_types=1);
 
 namespace ILIAS\Badge\test;
 
-use Exception;
-use ILIAS\DI\Container;
-use ILIAS\DI\UIServices;
-use ILIAS\Badge\Modal;
-use ILIAS\Badge\ModalContent;
-use ILIAS\UI\Component\Divider\Factory as Divider;
-use ILIAS\UI\Component\Divider\Horizontal;
-use ILIAS\UI\Component\Image\Factory as ImageFactory;
-use ILIAS\UI\Component\Image\Image;
-use ILIAS\UI\Component\Item\Factory as ItemFactory;
-use ILIAS\UI\Component\Item\Group;
-use ILIAS\UI\Component\Item\Standard as Item;
-use ILIAS\UI\Component\Listing\Factory as Listing;
-use ILIAS\UI\Factory as UI;
-use PHPUnit\Framework\TestCase;
 use ilBadge;
 use ilLanguage;
+use ILIAS\Badge\Modal;
+use ILIAS\DI\Container;
+use ILIAS\DI\UIServices;
+use ILIAS\UI\Factory as UI;
+use ILIAS\Badge\ModalContent;
+use PHPUnit\Framework\TestCase;
+use ILIAS\UI\Component\Item\Group;
+use ILIAS\UI\Component\Image\Image;
+use ILIAS\UI\Component\Divider\Horizontal;
+use ILIAS\UI\Component\Item\Standard as Item;
+use ILIAS\UI\Component\Divider\Factory as Divider;
+use ILIAS\UI\Component\Listing\Factory as Listing;
+use ILIAS\UI\Component\Item\Factory as ItemFactory;
+use ILIAS\UI\Component\Image\Factory as ImageFactory;
 
 class ModalTest extends TestCase
 {
     public function testConstruct(): void
     {
         $container = $this->getMockBuilder(Container::class)->disableOriginalConstructor()->getMock();
-        $modal = new Modal($container, static function (): void {
-            throw new Exception('Should not be called.');
-        });
+        $modal = new Modal($container);
         $this->assertInstanceOf(Modal::class, $modal);
     }
 
@@ -75,8 +72,8 @@ class ModalTest extends TestCase
         $ui->method('factory')->willReturn($factory);
         $container->method('ui')->willReturn($ui);
         $container->method('language')->willReturn($language);
-        $image->expects(self::once())->method('responsive')->willReturn($image_component);
-        $divider->expects(self::once())->method('horizontal')->willReturn($divider_component);
+        $image->expects($this->once())->method('responsive')->willReturn($image_component);
+        $divider->expects($this->once())->method('horizontal')->willReturn($divider_component);
 
         $properties = [
             'lorem' => 'ipsum',
@@ -84,12 +81,12 @@ class ModalTest extends TestCase
         ];
 
         $item_component->method('withDescription')->willReturn($item_component);
-        $item_component->method('withProperties')->with($properties)->willReturn($item_component);
+        $item_component->expects($this->once())->method('withProperties')->with($properties)->willReturn($item_component);
 
         $content->method('badge')->willReturn($badge);
         $content->method('properties')->willReturn($properties);
 
-        $modal = new Modal($container, fn(string $file): string => '/');
+        $modal = new Modal($container);
 
         $this->assertSame([$image_component, $divider_component, $item_component], $modal->components($content));
     }

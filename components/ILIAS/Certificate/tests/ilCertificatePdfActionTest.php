@@ -18,25 +18,26 @@
 
 declare(strict_types=1);
 
+use PHPUnit\Framework\MockObject\Stub;
+
 class ilCertificatePdfActionTest extends ilCertificateBaseTestCase
 {
     public function testCreatePdfWillCreatedAndIsDownloadable(): void
     {
-        $pdfGenerator = $this->getMockBuilder(ilPdfGenerator::class)
+        /** @var ilPdfGenerator&Stub $pdfGenerator */
+        $pdfGenerator = $this->getStubBuilder(ilPdfGenerator::class)
             ->disableOriginalConstructor()
             ->onlyMethods(['generateCurrentActiveCertificate'])
-            ->getMock();
+            ->getStub();
 
         $pdfGenerator->method('generateCurrentActiveCertificate')
             ->willReturn('Something');
 
-        $ilUtilHelper = $this->getMockBuilder(ilCertificateUtilHelper::class)
-            ->disableOriginalConstructor()
-            ->getMock();
+        /** @var ilCertificateUtilHelper&Stub $ilUtilHelper */
+        $ilUtilHelper = $this->createStub(ilCertificateUtilHelper::class);
 
-        $errorHandler = $this->getMockBuilder(ilErrorHandling::class)
-            ->disableOriginalConstructor()
-            ->getMock();
+        /** @var ilErrorHandling&Stub $errorHandler */
+        $errorHandler = $this->createStub(ilErrorHandling::class);
 
         $pdfAction = new ilCertificatePdfAction(
             $pdfGenerator,
@@ -52,10 +53,11 @@ class ilCertificatePdfActionTest extends ilCertificateBaseTestCase
 
     public function testPdfDownloadAction(): void
     {
-        $pdfGenerator = $this->getMockBuilder(ilPdfGenerator::class)
+        /** @var ilPdfGenerator&Stub $pdfGenerator */
+        $pdfGenerator = $this->getStubBuilder(ilPdfGenerator::class)
             ->disableOriginalConstructor()
             ->onlyMethods(['generateCurrentActiveCertificate', 'generateFileName'])
-            ->getMock();
+            ->getStub();
 
         $pdfGenerator->method('generateCurrentActiveCertificate')
             ->willReturn('Something');
@@ -67,16 +69,17 @@ class ilCertificatePdfActionTest extends ilCertificateBaseTestCase
             ->disableOriginalConstructor()
             ->getMock();
 
-        $ilUtilHelper->method('deliverData')
+        $ilUtilHelper
+            ->expects($this->once())
+            ->method('deliverData')
             ->with(
                 'Something',
                 'some_file_name.pdf',
                 'application/pdf'
             );
 
-        $errorHandler = $this->getMockBuilder(ilErrorHandling::class)
-            ->disableOriginalConstructor()
-            ->getMock();
+        /** @var ilErrorHandling&Stub $errorHandler */
+        $errorHandler = $this->createStub(ilErrorHandling::class);
 
         $pdfAction = new ilCertificatePdfAction(
             $pdfGenerator,
@@ -91,10 +94,11 @@ class ilCertificatePdfActionTest extends ilCertificateBaseTestCase
 
     public function testDownloadResultsInExceptionBecauseTheServerIsNotActive(): void
     {
-        $pdfGenerator = $this->getMockBuilder(ilPdfGenerator::class)
+        /** @var ilPdfGenerator&Stub $pdfGenerator */
+        $pdfGenerator = $this->getStubBuilder(ilPdfGenerator::class)
             ->disableOriginalConstructor()
             ->onlyMethods(['generateCurrentActiveCertificate', 'generateFileName'])
-            ->getMock();
+            ->getStub();
 
         $pdfGenerator->method('generateCurrentActiveCertificate')
             ->willReturn('Something');
@@ -106,13 +110,15 @@ class ilCertificatePdfActionTest extends ilCertificateBaseTestCase
             ->disableOriginalConstructor()
             ->getMock();
 
-        $ilUtilHelper->method('deliverData')
+        $ilUtilHelper
+            ->expects($this->once())
+            ->method('deliverData')
             ->with(
                 'Something',
                 'some_file_name.pdf',
                 'application/pdf'
             )
-        ->willThrowException(new ilRpcClientException(''));
+            ->willThrowException(new ilRpcClientException(''));
 
 
         $errorHandler = $this->getMockBuilder(ilErrorHandling::class)

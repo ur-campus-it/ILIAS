@@ -20,7 +20,7 @@ namespace ILIAS\Container\StartObjects\Content;
 
 use ILIAS\UI\Factory as UIFactory;
 use ILIAS\UI\Renderer as UIRenderer;
-use ILIAS\UI\Component\Panel\Sub as SubPanel;
+use ILIAS\UI\Component\Panel\Panel;
 use ilObjUser;
 use ilObjectDataCache;
 use ilAccessHandler;
@@ -122,6 +122,7 @@ class ObjectsContent
             }
 
             if ($this->enable_desktop) {
+                $this->lng->loadLanguageModule('dash');
                 // add to desktop link
                 if (!$this->fav_manager->ifIsFavourite($ilUser->getId(), $ref_id)) {
                     if ($ilAccess->checkAccess('read', '', $ref_id)) {
@@ -129,14 +130,14 @@ class ObjectsContent
                         $this->ctrl->setParameter($this->parent_obj, 'item_id', $ref_id);
                         $this->ctrl->setParameter($this->parent_obj, 'type', $type);
                         $url = $this->ctrl->getLinkTarget($this->parent_obj, 'addToDesk');
-                        $actions[$url] = $this->lng->txt("rep_add_to_favourites");
+                        $actions[$url] = $this->lng->txt("add_to_favourites");
                     }
                 } else {
                     $this->ctrl->setParameter($this->parent_obj, 'item_ref_id', $ref_id);
                     $this->ctrl->setParameter($this->parent_obj, 'item_id', $ref_id);
                     $this->ctrl->setParameter($this->parent_obj, 'type', $type);
                     $url = $this->ctrl->getLinkTarget($this->parent_obj, 'removeFromDesk');
-                    $actions[$url] = $this->lng->txt("rep_remove_from_favourites");
+                    $actions[$url] = $this->lng->txt("remove_from_favourites");
                 }
             }
 
@@ -258,7 +259,7 @@ class ObjectsContent
         return "";
     }
 
-    protected function getItemAsSubPanel(array $item): SubPanel
+    protected function getItemAsSubPanel(array $item): Panel
     {
         $status_icon = $this->ui_factory->symbol()->icon()->custom(
             $item['status_img'],
@@ -267,22 +268,19 @@ class ObjectsContent
 
         $actions = [];
         foreach ($item['actions'] as $url => $caption) {
-            $actions[] = $this->ui_factory->button()->shy($caption, $url);
+            $actions[] = $this->ui_factory->link()->standard($caption, $url);
         }
 
         $secondary_info = $this->ui_factory->listing()->property()->withItems([
             [$this->lng->txt('crs_objective_accomplished'), $status_icon],
-            [$this->lng->txt('actions'), $this->ui_renderer->render($actions)]
+            [$this->lng->txt('actions'), $this->ui_factory->listing()->inline($actions)]
         ]);
 
         return $this->ui_factory->panel()->sub(
             '',
             $this->ui_factory->legacy()->content($this->getListItem($item))
         )->withFurtherInformation(
-            $this->ui_factory->panel()->secondary()->legacy(
-                '',
-                $this->ui_factory->legacy()->content($this->ui_renderer->render($secondary_info))
-            )
+            $this->ui_factory->card()->standard('')->withSections([$secondary_info])
         );
     }
 

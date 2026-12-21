@@ -18,6 +18,8 @@
 
 declare(strict_types=1);
 
+use PHPUnit\Framework\MockObject\Stub;
+
 class ilCertificateActiveValidatorTest extends \PHPUnit\Framework\TestCase
 {
     public function testCertificatesAreActiveAndJavaServerIsActive(): void
@@ -26,13 +28,14 @@ class ilCertificateActiveValidatorTest extends \PHPUnit\Framework\TestCase
             ->disableOriginalConstructor()
             ->getMock();
 
-        $settings->method('get')
+        $settings
+            ->expects($this->once())
+            ->method('get')
             ->with('active')
             ->willReturn('1');
 
-        $rpcSettings = $this->getMockBuilder(ilRPCServerSettings::class)
-            ->disableOriginalConstructor()
-            ->getMock();
+        /** @var ilRPCServerSettings&Stub $rpcSettings */
+        $rpcSettings = $this->createStub(ilRPCServerSettings::class);
 
         $rpcSettings->method('isEnabled')
             ->willReturn(true);
@@ -50,7 +53,9 @@ class ilCertificateActiveValidatorTest extends \PHPUnit\Framework\TestCase
             ->disableOriginalConstructor()
             ->getMock();
 
-        $settings->method('get')
+        $settings
+            ->expects($this->once())
+            ->method('get')
             ->with('active')
             ->willReturn('0');
 
@@ -76,7 +81,9 @@ class ilCertificateActiveValidatorTest extends \PHPUnit\Framework\TestCase
             ->disableOriginalConstructor()
             ->getMock();
 
-        $settings->method('get')
+        $settings
+            ->expects($this->once())
+            ->method('get')
             ->with('active')
             ->willReturn('1');
 

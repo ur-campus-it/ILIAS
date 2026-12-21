@@ -74,7 +74,7 @@ class ilMatchingPairWizardInputGUI extends ilTextInputGUI
             $this->pairs[] = new assAnswerMatchingPair(
                 new assAnswerMatchingTerm('', '', $term),
                 new assAnswerMatchingDefinition('', '', $definitions[$index] ?? 0),
-                $points[$index]
+                $points[$index] ?? 0.0
             );
         }
 
@@ -163,11 +163,23 @@ class ilMatchingPairWizardInputGUI extends ilTextInputGUI
         // check answers
         $terms = $this->forms_helper->transformArray($data, 'term', $to_int);
         $definitions = $this->forms_helper->transformArray($data, 'definition', $to_int);
-        foreach ([$terms, $definitions] as $value) {
-            if ($value < 1 && $this->getRequired()) {
+        $used_pairs = [];
+
+        foreach (array_keys($result_points) as $index) {
+            $term_id = $terms[$index] ?? 0;
+            $definition_id = $definitions[$index] ?? 0;
+            if ($term_id === 0 || $definition_id === 0) {
                 $this->setAlert($this->lng->txt('msg_input_is_required'));
                 return false;
             }
+
+            $pair_key = "{$term_id}:{$definition_id}";
+            if (isset($used_pairs[$pair_key])) {
+                $this->setAlert($this->lng->txt('duplicate_matching_values_selected'));
+                return false;
+            }
+
+            $used_pairs[$pair_key] = true;
         }
 
         return $this->checkSubItemsInput();

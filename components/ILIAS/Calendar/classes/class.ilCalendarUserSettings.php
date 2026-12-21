@@ -210,7 +210,7 @@ class ilCalendarUserSettings
     {
         $this->timezone = (string) $this->user->getTimeZone();
         $this->export_tz_type = (int) (
-            ($this->user->getPref('export_tz_type') !== false) ?
+            ($this->user->getPref('export_tz_type') !== null) ?
             $this->user->getPref('export_tz_type') :
             $this->export_tz_type
         );
@@ -218,7 +218,7 @@ class ilCalendarUserSettings
             $this->user->getDateFormat()
         );
         $this->time_format = (int) $this->user->getTimeFormat();
-        if (($weekstart = $this->user->getPref('weekstart')) === false) {
+        if (($weekstart = $this->user->getPref('weekstart')) === null) {
             $weekstart = $this->settings->getDefaultWeekStart();
         }
         $this->calendar_selection_type = (int) $this->user->getPref('calendar_selection_type') ?
@@ -228,15 +228,18 @@ class ilCalendarUserSettings
         $this->weekstart = (int) $weekstart;
 
         $this->setDayStart(
-            $this->user->getPref('day_start') ?
+            $this->user->getPref('day_start') !== null ?
                 (int) $this->user->getPref('day_start') :
                 $this->settings->getDefaultDayStart()
         );
-        $this->setDayEnd(
-            $this->user->getPref('day_end') ?
-                (int) $this->user->getPref('day_end') :
-                $this->settings->getDefaultDayEnd()
-        );
+
+        $day_end = $this->user->getPref('day_end') !== null ?
+            (int) $this->user->getPref('day_end') :
+            $this->settings->getDefaultDayEnd();
+        if ($day_end <= $this->getDayStart()) {
+            $day_end = 23;
+        }
+        $this->setDayEnd($day_end);
         $this->setShowWeeks(
             $this->user->getPref('show_weeks') !== null ?
                 (bool) $this->user->getPref('show_weeks') :

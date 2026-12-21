@@ -71,6 +71,8 @@ class FilterInputsTestNoUIFactories extends NoUIFactory
 
 class FilterInputTest extends ILIAS_UI_TestBase
 {
+    use LanguageStubs;
+
     protected function buildFactory(): I\Input\Container\Filter\Factory
     {
         return new I\Input\Container\Filter\Factory(
@@ -97,7 +99,7 @@ class FilterInputTest extends ILIAS_UI_TestBase
     {
         return new I\Symbol\Factory(
             new I\Symbol\Icon\Factory(),
-            new I\Symbol\Glyph\Factory(),
+            new I\Symbol\Glyph\Factory($this->createRelayArgumentLanguageStub()),
             new I\Symbol\Avatar\Factory()
         );
     }
@@ -259,7 +261,7 @@ class FilterInputTest extends ILIAS_UI_TestBase
         $duration = $if->duration('label', 'byline');
         $datetime = $if->dateTime('label', 'byline'); // byline will not be rendered in this context
         $filter = $f->standard("#", "#", "#", "#", "#", "#", [], [], false, false);
-        $dr = $this->getDefaultRenderer(null, [], [$filter, $duration, $datetime]);
+        $dr = $this->getDefaultRenderer(null, [], [$filter, $duration]);
         $html = $this->brutallyTrimHTML($dr->render($datetime));
 
         $expected = $this->brutallyTrimHTML('

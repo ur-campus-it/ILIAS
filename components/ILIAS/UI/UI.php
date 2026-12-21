@@ -20,6 +20,9 @@ declare(strict_types=1);
 
 namespace ILIAS;
 
+use ILIAS\Language\ComponentTranslation\LanguageFileDirectory;
+use ILIAS\Language\ComponentTranslation\ComponentLanguageFileDirectory;
+
 class UI implements Component\Component
 {
     public function init(
@@ -50,6 +53,12 @@ class UI implements Component\Component
             $internal[UI\Implementation\DefaultRenderer::class];
         $implement[UI\Component\Progress\AsyncRefreshInterval::class] = static fn() =>
             $internal[UI\Implementation\Component\Progress\DefaultAsyncRefreshInterval::class];
+        $implement[UI\Storage::class] = static fn() =>
+            new UI\Implementation\Storage\KeyValueStorageAdapter(
+                $use[Authentication\Domain\AuthenticatedSubjectResolver::class],
+                $use[KeyValueStorage\Services::class],
+                $pull[Refinery\Factory::class]
+            );
 
         // =================================================================================
         // ATTENTION: these factories are only populated inside $provide in order to
@@ -171,6 +180,13 @@ class UI implements Component\Component
             $internal[UI\Implementation\Component\Input\UploadLimitResolver::class];
         $provide[UI\Implementation\Component\Navigation\Factory::class] = static fn() =>
             $internal[UI\Implementation\Component\Navigation\Factory::class];
+        $provide[UI\Implementation\Render\JavaScriptBinding::class] = static fn() =>
+            $internal[UI\Implementation\Render\JavaScriptBinding::class];
+        $provide[UI\Implementation\Component\SignalGeneratorInterface::class] = static fn() =>
+            $internal[UI\Implementation\Component\SignalGeneratorInterface::class];
+        $provide[UI\Implementation\Render\TemplateFactory::class] = static fn() =>
+            $internal[UI\Implementation\Render\TemplateFactory::class];
+
 
         // =================================================================================
 
@@ -207,6 +223,7 @@ class UI implements Component\Component
                 $internal[UI\Implementation\Component\Entity\Factory::class],
                 $internal[UI\Implementation\Component\Prompt\Factory::class],
                 $internal[UI\Implementation\Component\Navigation\Factory::class],
+                $internal[UI\Implementation\Component\Transfer\Factory::class],
             );
 
         $internal[UI\Implementation\Component\Counter\Factory::class] = static fn() =>
@@ -437,7 +454,7 @@ class UI implements Component\Component
         $internal[UI\Implementation\Component\Symbol\Icon\Factory::class] = static fn() =>
             new UI\Implementation\Component\Symbol\Icon\Factory();
         $internal[UI\Implementation\Component\Symbol\Glyph\Factory::class] = static fn() =>
-            new UI\Implementation\Component\Symbol\Glyph\Factory();
+            new UI\Implementation\Component\Symbol\Glyph\Factory($use[Language\Language::class]);
         $internal[UI\Implementation\Component\Symbol\Avatar\Factory::class] = static fn() =>
             new UI\Implementation\Component\Symbol\Avatar\Factory();
 
@@ -462,6 +479,7 @@ class UI implements Component\Component
         $internal[UI\Implementation\Component\Prompt\Factory::class] = static fn() =>
             new UI\Implementation\Component\Prompt\Factory(
                 $internal[UI\Implementation\Component\SignalGeneratorInterface::class],
+                $internal[UI\Implementation\Component\Prompt\State\Factory::class],
             );
         $internal[UI\Implementation\Component\Prompt\State\Factory::class] = static fn() =>
             new UI\Implementation\Component\Prompt\State\Factory();
@@ -472,6 +490,9 @@ class UI implements Component\Component
                 $pull[Refinery\Factory::class],
                 $use[UI\Storage::class],
             );
+
+        $internal[UI\Implementation\Component\Transfer\Factory::class] = static fn() =>
+            new UI\Implementation\Component\Transfer\Factory();
 
         $internal[UI\Implementation\DefaultRenderer::class] = static fn() =>
             new UI\Implementation\DefaultRenderer(
@@ -485,6 +506,7 @@ class UI implements Component\Component
                     $internal[UI\Implementation\Render\ResourceRegistry::class],
                     new UI\Implementation\Render\FSLoader(
                         new UI\Implementation\Render\DefaultRendererFactory(
+                            $internal[UI\Implementation\Render\ContextMatcher::class],
                             $use[UI\Implementation\FactoryInternal::class],
                             $internal[UI\Implementation\Render\TemplateFactory::class],
                             $use[Language\Language::class],
@@ -493,8 +515,10 @@ class UI implements Component\Component
                             $pull[Data\Factory::class],
                             $use[UI\HelpTextRetriever::class],
                             $internal[UI\Implementation\Component\Input\UploadLimitResolver::class],
+                            $pull[Refinery\Factory::class],
                         ),
                         new UI\Implementation\Component\Button\ButtonRendererFactory(
+                            $internal[UI\Implementation\Render\ContextMatcher::class],
                             $use[UI\Implementation\FactoryInternal::class],
                             $internal[UI\Implementation\Render\TemplateFactory::class],
                             $use[Language\Language::class],
@@ -503,8 +527,10 @@ class UI implements Component\Component
                             $pull[Data\Factory::class],
                             $use[UI\HelpTextRetriever::class],
                             $internal[UI\Implementation\Component\Input\UploadLimitResolver::class],
+                            $pull[Refinery\Factory::class],
                         ),
                         new UI\Implementation\Component\Input\Field\FieldRendererFactory(
+                            $internal[UI\Implementation\Render\ContextMatcher::class],
                             $use[UI\Implementation\FactoryInternal::class],
                             $internal[UI\Implementation\Render\TemplateFactory::class],
                             $use[Language\Language::class],
@@ -513,8 +539,10 @@ class UI implements Component\Component
                             $pull[Data\Factory::class],
                             $use[UI\HelpTextRetriever::class],
                             $internal[UI\Implementation\Component\Input\UploadLimitResolver::class],
+                            $pull[Refinery\Factory::class],
                         ),
                         new UI\Implementation\Component\MessageBox\MessageBoxRendererFactory(
+                            $internal[UI\Implementation\Render\ContextMatcher::class],
                             $use[UI\Implementation\FactoryInternal::class],
                             $internal[UI\Implementation\Render\TemplateFactory::class],
                             $use[Language\Language::class],
@@ -523,8 +551,10 @@ class UI implements Component\Component
                             $pull[Data\Factory::class],
                             $use[UI\HelpTextRetriever::class],
                             $internal[UI\Implementation\Component\Input\UploadLimitResolver::class],
+                            $pull[Refinery\Factory::class],
                         ),
                         new UI\Implementation\Component\Input\Container\Form\FormRendererFactory(
+                            $internal[UI\Implementation\Render\ContextMatcher::class],
                             $use[UI\Implementation\FactoryInternal::class],
                             $internal[UI\Implementation\Render\TemplateFactory::class],
                             $use[Language\Language::class],
@@ -533,8 +563,10 @@ class UI implements Component\Component
                             $pull[Data\Factory::class],
                             $use[UI\HelpTextRetriever::class],
                             $internal[UI\Implementation\Component\Input\UploadLimitResolver::class],
+                            $pull[Refinery\Factory::class],
                         ),
                         new UI\Implementation\Component\Menu\MenuRendererFactory(
+                            $internal[UI\Implementation\Render\ContextMatcher::class],
                             $use[UI\Implementation\FactoryInternal::class],
                             $internal[UI\Implementation\Render\TemplateFactory::class],
                             $use[Language\Language::class],
@@ -543,10 +575,49 @@ class UI implements Component\Component
                             $pull[Data\Factory::class],
                             $use[UI\HelpTextRetriever::class],
                             $internal[UI\Implementation\Component\Input\UploadLimitResolver::class],
+                            $pull[Refinery\Factory::class],
+                        ),
+                        new UI\Implementation\Component\Entity\EntityRendererFactory(
+                            $internal[UI\Implementation\Render\ContextMatcher::class],
+                            $use[UI\Implementation\FactoryInternal::class],
+                            $internal[UI\Implementation\Render\TemplateFactory::class],
+                            $use[Language\Language::class],
+                            $internal[UI\Implementation\Render\JavaScriptBinding::class],
+                            $use[UI\Implementation\Render\ImagePathResolver::class],
+                            $pull[Data\Factory::class],
+                            $use[UI\HelpTextRetriever::class],
+                            $internal[UI\Implementation\Component\Input\UploadLimitResolver::class],
+                            $pull[Refinery\Factory::class],
+                        ),
+                        new UI\Implementation\Component\Listing\ListingRendererFactory(
+                            $internal[UI\Implementation\Render\ContextMatcher::class],
+                            $use[UI\Implementation\FactoryInternal::class],
+                            $internal[UI\Implementation\Render\TemplateFactory::class],
+                            $use[Language\Language::class],
+                            $internal[UI\Implementation\Render\JavaScriptBinding::class],
+                            $use[UI\Implementation\Render\ImagePathResolver::class],
+                            $pull[Data\Factory::class],
+                            $use[UI\HelpTextRetriever::class],
+                            $internal[UI\Implementation\Component\Input\UploadLimitResolver::class],
+                            $pull[Refinery\Factory::class],
+                        ),
+                        new UI\Implementation\Component\Transfer\TransferRendererFactory(
+                            $internal[UI\Implementation\Render\ContextMatcher::class],
+                            $use[UI\Implementation\FactoryInternal::class],
+                            $internal[UI\Implementation\Render\TemplateFactory::class],
+                            $use[Language\Language::class],
+                            $internal[UI\Implementation\Render\JavaScriptBinding::class],
+                            $use[UI\Implementation\Render\ImagePathResolver::class],
+                            $pull[Data\Factory::class],
+                            $use[UI\HelpTextRetriever::class],
+                            $internal[UI\Implementation\Component\Input\UploadLimitResolver::class],
+                            $pull[Refinery\Factory::class],
                         ),
                     )
                 )
             );
+        $internal[UI\Implementation\Render\ContextMatcher::class] = static fn() =>
+            new UI\Implementation\Render\ContextMatcher();
         $internal[UI\Implementation\Render\JavaScriptBinding::class] = static fn() =>
             new UI\Implementation\Render\ilJavaScriptBinding(
                 $use[UICore\GlobalTemplate::class],
@@ -570,7 +641,7 @@ class UI implements Component\Component
             new Component\Resource\ComponentJS($this, "js/Dropdown/dist/dropdown.js");
 
         $contribute[Component\Resource\PublicAsset::class] = static fn() =>
-            new Component\Resource\NodeModule("dropzone/dist/min/dropzone.min.js");
+            new Component\Resource\NodeModule("dropzone/dist/dropzone-min.js");
         $contribute[Component\Resource\PublicAsset::class] = fn() =>
             new Component\Resource\ComponentJS($this, "js/Dropzone/File/dropzone.js");
 
@@ -586,6 +657,8 @@ class UI implements Component\Component
             new Component\Resource\ComponentJS($this, "js/Input/Field/input.js");
         $contribute[Component\Resource\PublicAsset::class] = fn() =>
             new Component\Resource\ComponentJS($this, "js/Item/dist/notification.js");
+        $contribute[Component\Resource\PublicAsset::class] = fn() =>
+            new Component\Resource\ComponentJS($this, "js/Listing/dist/listing.min.js");
         $contribute[Component\Resource\PublicAsset::class] = fn() =>
             new Component\Resource\ComponentJS($this, "js/MainControls/dist/mainbar.js");
         $contribute[Component\Resource\PublicAsset::class] = fn() =>
@@ -625,11 +698,13 @@ class UI implements Component\Component
         $contribute[Component\Resource\PublicAsset::class] = fn() =>
             new Component\Resource\ComponentJS($this, "js/Progress/dist/progress.min.js");
         $contribute[Component\Resource\PublicAsset::class] = fn() =>
-            new Component\Resource\ComponentJS($this, "js/MainControls/dist/footer.min.js");
-        $contribute[Component\Resource\PublicAsset::class] = fn() =>
             new Component\Resource\ComponentJS($this, "js/Input/ViewControl/dist/input.viewcontrols.min.js");
         $contribute[Component\Resource\PublicAsset::class] = fn() =>
             new Component\Resource\ComponentJS($this, "js/MathJax/mathjax_config.js");
+        $contribute[Component\Resource\PublicAsset::class] = fn() =>
+            new Component\Resource\ComponentJS($this, "js/Transfer/dist/transfer.min.js");
+        $contribute[Component\Resource\PublicAsset::class] = fn() =>
+        new Component\Resource\ComponentJS($this, "js/Tooltip/dist/tooltip.min.js");
 
         /*
         those are contributed by MediaObjects
@@ -689,5 +764,9 @@ class UI implements Component\Component
                 return "assets/css/delos_cont.css";
             }
         };
+        $contribute[LanguageFileDirectory::class] = fn() => new ComponentLanguageFileDirectory(
+            $this,
+            'ui'
+        );
     }
 }

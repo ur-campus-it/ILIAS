@@ -592,6 +592,7 @@ class ilCourseObjectivesGUI
                     $this->finalTestAssignment();
                     return;
 
+                default:
                 case self::MODE_UPDATE:
                     $this->selfAssessmentAssignment();
                     $this->tpl->setOnScreenMessage('success', $this->lng->txt('crs_objectives_assigned_lm'));
@@ -1044,7 +1045,7 @@ class ilCourseObjectivesGUI
         $limit = 0;
 
         foreach ($tests as $test) {
-            $GLOBALS['DIC']['ilLog']->write(__METHOD__ . ': ' . print_r($test, true));
+            $GLOBALS['DIC']['ilLog']->info(print_r($test, true));
 
             $limit = $test['limit'];
 

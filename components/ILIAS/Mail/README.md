@@ -17,6 +17,7 @@ interpreted as described in [RFC 2119](https://www.ietf.org/rfc/rfc2119.txt).
       * [Syntax Rules](#syntax-rules)
       * [Semantics](#semantics)
   * [Subject and Body](#subject-and-body)
+  * [Attachments](#attachments)
 * [ilMimeMail](#ilmimemail)
   * [Sender](#sender)
   * [Transport](#transport)
@@ -31,6 +32,7 @@ interpreted as described in [RFC 2119](https://www.ietf.org/rfc/rfc2119.txt).
 * [Business Rules](#business-rules)
   * [Permission Handling in Recipient Validation](#permission-handling-in-recipient-validation)
   * [Mail Delivery Rules](#mail-delivery-rules)
+  * [Serial Letter and CC/BCC Recipients](#serial-letter-and-ccbcc-recipients)
 
 ## General
 
@@ -149,6 +151,8 @@ as well but not intended to be used by consumers.
 Simple Example:
 
 ```php
+use ILIAS\Mail\Attachments\MailAttachments;
+
 global $DIC;
 
 $senderUserId = $DIC->user()->getId();
@@ -158,7 +162,7 @@ $cc = 'john.doe';
 $bc = 'max.mustermann';
 $subject = 'Make ILIAS great again!';
 $message = "Lorem ipsum dolor sit amet,\nconsetetur sadipscing elitr,\nsed diam nonumy eirmod tempor.";
-$attachments = [];
+$attachments = MailAttachments::empty();
 
 $mail = new \ilMail($senderUserId);
 $mail->enqueue(
@@ -359,22 +363,46 @@ is applied afterwards on the originally passed message body.
 
 ### Attachments
 
-The `$attachments` can be passed as an array of file names.
-Each file MUST have been assigned to the sending user account
-in a prior step.
-This can be done as described in the following examples:
+Since ILIAS 12 attachments are stored in the IRSS. The `$attachments`
+argument of `enqueue()` MUST be an instance of
+`ILIAS\Mail\Attachments\MailAttachments`, arrays of file names
+are not accepted anymore. The same applies to `\ilMailValueObject`,
+`\MailDeliveryData` and `\ilMailNotification::setAttachments()`.
+`MailAttachments::empty()` MUST be passed if a message has no attachments.
+
+There are two ways to attach files:
+
+1. Files your component already stores in the IRSS are passed as
+   collection of your component: `MailAttachments::fromIrss($rcid)`.
+   The mail system copies these resources into its own collections.
+   Your collection and its resources are never changed or removed by
+   the mail system, so the same collection MAY be passed for several messages.
+2. Files that only exist for the message (e.g. an iCal file) are stored
+   in a collection of the mail system with
+   `\ilFileDataMail::createCollectionFromContent()`.
+   This collection is handed over to the mail system: it becomes the collection
+   of the queued message and is removed together with its files once the last
+   mail referencing it has been deleted. It MUST NOT be passed
+   to a second `enqueue()` call and MUST NOT be removed by the consumer.
+   A `\DomainException` is thrown if the content exceeds the upload limit.
+
+A collection without any resource MUST NOT be passed, use
+`MailAttachments::empty()` instead. Otherwise the message is rejected
+with the error `mail_error_reading_attachment`.
+
+Internally every file of the mail system belongs to exactly one collection:
+the attachment pool, the compose stage, a draft, a scheduled mail, or a sent mail.
+A sent mail and all its received copies share one collection, which is removed
+when the last of these mails is deleted. Whenever files change hands (opening a draft,
+forwarding, queueing, choosing files of the pool) they are copied.
 
 ```php
-$attachment = new \ilFileDataMail($senderUserId);
+use ILIAS\Mail\Attachments\MailAttachments;
 
-$attachment_filename = $attachment->storeAsAttachment(
+$mail_file_data = new \ilFileDataMail($sender_usr_id);
+$rcid = $mail_file_data->createCollectionFromContent(
     'appointment.ics',
     $some_ical_string
-);
-
-$attachment->copyAttachmentFile(
-    '/temp/hello.jpg',
-    'HelloWorld.jpg'
 );
 
 $mail = new \ilMail($sender_usr_id);
@@ -384,20 +412,26 @@ $mail->enqueue(
     $bc,
     $subject,
     $message,
-    [
-        $attachment_filename,
-        'HelloWorld.jpg'
-    ]
+    $rcid !== null ? MailAttachments::fromIrss($rcid) : MailAttachments::empty()
 );
 
-// or $attachment->unlinkFiles(['HelloWorld.jpg', $attachment_filename]);
-$attachment->unlinkFile('HelloWorld.jpg');
-$attachment->unlinkFile($attachment_filename);
+// Files of your own component
+$mail->enqueue(
+    $to,
+    $cc,
+    $bc,
+    $subject,
+    $message,
+    MailAttachments::fromIrss($collection_identification_of_your_component)
+);
 ```
 
-As outlined above attachments have to be removed
-manually by the consumer after the transport of an
-email has been delegated to the mail system.
+Derivatives of `\ilMailNotification` SHOULD use `initFileDataMail()`,
+so the files belong to the sender of the notification.
+
+`MailAttachments::fromLegacyFilenames()` only exists for files in the legacy
+attachment pool of the sender (stored as `<user_id>_<file name>` in the mail
+directory of the client) and MUST NOT be used for new code.
 
 ## ilMimeMail
 
@@ -449,9 +483,18 @@ $mailer->Attach(
     'inline',
     'AnotherComposer.json'
 );
+$mailer->AttachResource(
+    $resource_identification,
+    'Report.pdf',
+    'application/pdf',
+    'attachment'
+);
 
 $mailer->Send();
 ```
+
+Resources attached with `AttachResource()` are read from the IRSS when the
+email is sent. A resource that cannot be read is skipped and logged.
 
 Subject and body MUST be of type plain text and MUST NOT contain any HTML fragments.
 When preparing the email transport `\ilMimeMail` wraps an HTML structure around
@@ -941,4 +984,49 @@ For each recipient account, delivery is decided as follows:
     - “Only external” → Debug log (external only)
     - “Additionally external” → Debug log (internal + external)
     - “No external” → Debug log (internal only)
-    - “Inactive/expired” → Debug log (internal only)  
+    - “Inactive/expired” → Debug log (internal only)
+
+### Serial Letter and CC/BCC Recipients
+
+In serial letter mode (per-recipient placeholder replacement), placeholders in CC and BCC
+messages are **not** replaced. This is frequently reported as a bug but is **intentional
+behaviour**, documented since at least [Mantis #6469](https://mantis.ilias.de/view.php?id=6469)
+(2010; follow-up discussion in 2018). [Mantis #47843](https://mantis.ilias.de/view.php?id=47843)
+revisits the same topic with a fuller analysis of the underlying design conflict. Current ILIAS
+versions have **not** introduced a different default: the underlying conflict between carbon-copy
+semantics and serial-letter semantics has not changed, even though mail infrastructure could
+theoretically support other approaches.
+
+In software engineering we model domains from the real world. Email defines three recipient
+types: TO, CC, and BCC. What the email specification (and the ILIAS mail client) models is the
+concept of a **carbon copy**: one original message, with identical copies for observers—familiar
+from paper workflows where text on the top sheet was transferred to sheets underneath. A
+**serial letter** is the opposite: N individualized originals, one per TO recipient. These two
+concepts are orthogonal.
+
+When serial letter mode is combined with CC/BCC, only a few options are logically consistent:
+
+1. **Status quo (current behaviour):** CC/BCC receive a single, non-personalized message.
+   Placeholders are cleared because there is no single correct set of values to fill them with.
+   This is intentional, not a bug.
+2. **Full semantics:** Each CC/BCC recipient receives a 1:1 copy of every individualized TO
+   mail. With **M** TO recipients and **K** CC/BCC recipients (combined), this yields
+   **M × (1 + K)** messages. CC recipients face the same volume; for BCC this is particularly
+   problematic, as recipients would receive a flood of messages and could infer the size of the
+   distribution list—arguably a privacy regression relative to blind-copy semantics.
+3. **Strict UX:** Disallow CC/BCC in serial letter mode in the UI, since the two concepts do
+   not combine in a meaningful way.
+
+ILIAS **currently implements option 1**, as decided at a Jour Fixe. Option 3 remains a viable
+direction if the community prefers clearer constraints over the current compromise; clearer
+in-UI guidance would complement it.
+
+Option 2 would require substantial infrastructure that ILIAS does not currently have: an internal
+mail queue, asynchronous workers, throttling and retry logic, rate-limiting against the SMTP
+backend, and monitoring. None of that is impossible, but it is a significant investment for a
+feature whose semantics remain debatable.
+
+Newer ILIAS versions have not changed this—not because the technology
+has stood still, but because the underlying conceptual conflict has not. [Mantis #6469](https://mantis.ilias.de/view.php?id=6469)
+(2010) and its 2018 follow-up, as well as [Mantis #47843](https://mantis.ilias.de/view.php?id=47843), reflect
+exactly this reasoning.

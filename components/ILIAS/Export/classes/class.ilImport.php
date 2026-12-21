@@ -240,9 +240,11 @@ class ilImport
     protected function checkStatuses(ilImportStatusHandlerCollectionInterface $import_status_collection): void
     {
         if ($import_status_collection->hasStatusType(StatusType::FAILED)) {
-            throw new ilImportException($import_status_collection
+            $exception = new ilImportException($import_status_collection
                 ->withNumberingEnabled(true)
                 ->toString(StatusType::FAILED));
+            $this->log->error($exception->getMessage());
+            throw $exception;
         }
     }
 
@@ -283,6 +285,7 @@ class ilImport
             }
         } catch (Exception $e) {
             $this->filesystem->temp()->deleteDir($delete_dir_info->getFilename());
+            $this->log->error($e->getMessage());
             throw $e;
         }
         // Delete tmp files
@@ -326,6 +329,7 @@ class ilImport
         string $a_component = "",
         string $a_tmpdir = ""
     ): array {
+        $a_type = $a_type === 'itgr' ? 'obgr' : $a_type;
         if ($a_component == "") {
             $a_component = ilImportExportFactory::getComponentForExport($a_type);
         }
@@ -349,7 +353,8 @@ class ilImport
         $this->mapping->setInstallId($parser->getInstallId());
 
         // check for correct type
-        if ($parser->getMainEntity() != $a_type) {
+        $main_entity = $parser->getMainEntity() === 'itgr' ? 'obgr' : $parser->getMainEntity();
+        if ($main_entity != $a_type) {
             throw new ilImportObjectTypeMismatchException(
                 "Object type does not match. Import file has type '" .
                 $parser->getMainEntity() . "' but import being processed for '" . $a_type . "'."

@@ -103,6 +103,27 @@ class ilPluginLanguageUpdatedObjective implements Setup\Objective
         $client_ini = $environment->getResource(Setup\Environment::RESOURCE_CLIENT_INI);
         $component_factory = $environment->getResource(Setup\Environment::RESOURCE_COMPONENT_FACTORY);
 
+        // The constants must be defined before any object below is created: e.g. ilObjectDefinition
+        // instantiates all active repository object plugins, which may depend on them.
+        if (!defined('DEBUG')) {
+            define('DEBUG', false);
+        }
+
+        if (!defined("ILIAS_ABSOLUTE_PATH")) {
+            define("ILIAS_ABSOLUTE_PATH", dirname(__FILE__, 6));
+        }
+
+        if (!defined('SYSTEM_ROLE_ID')) {
+            define('SYSTEM_ROLE_ID', '2');
+        }
+
+        if (!defined("CLIENT_ID")) {
+            define('CLIENT_ID', $client_ini->readVariable('client', 'name'));
+        }
+
+        if (!defined("ILIAS_WEB_DIR")) {
+            define('ILIAS_WEB_DIR', $ini->readVariable('clients', 'path'));
+        }
 
         // ATTENTION: This is a total abomination. It only exists to allow various
         // sub components of the various readers to run. This is a memento to the
@@ -120,10 +141,6 @@ class ilPluginLanguageUpdatedObjective implements Setup\Objective
         $GLOBALS["DIC"]["ilLoggerFactory"] = new class () extends ilLoggerFactory {
             public function __construct()
             {
-            }
-            public static function getRootLogger(): ilLogger
-            {
-                return $GLOBALS["DIC"]["ilLog"];
             }
             public static function getLogger(string $a_component_id): ilLogger
             {
@@ -167,29 +184,13 @@ class ilPluginLanguageUpdatedObjective implements Setup\Objective
         $GLOBALS["DIC"]["ilUser"] = new class () extends ilObjUser {
             public function __construct()
             {
-                $this->prefs["language"] = "en";
+            }
+
+            public function getLanguage(): string
+            {
+                return 'en';
             }
         };
-
-        if (!defined('DEBUG')) {
-            define('DEBUG', false);
-        }
-
-        if (!defined("ILIAS_ABSOLUTE_PATH")) {
-            define("ILIAS_ABSOLUTE_PATH", dirname(__FILE__, 6));
-        }
-
-        if (!defined('SYSTEM_ROLE_ID')) {
-            define('SYSTEM_ROLE_ID', '2');
-        }
-
-        if (!defined("CLIENT_ID")) {
-            define('CLIENT_ID', $client_ini->readVariable('client', 'name'));
-        }
-
-        if (!defined("ILIAS_WEB_DIR")) {
-            define('ILIAS_WEB_DIR', $ini->readVariable('clients', 'path'));
-        }
 
         return [$ORIG_DIC, $ORIG_ilDB];
     }

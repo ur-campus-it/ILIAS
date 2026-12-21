@@ -313,6 +313,95 @@ components: `Input\Field\File`, `Input\Field\Image`, `Dropzone\File\Standard` an
 necessary, ideally in a way where no or only minimal interface changes are caused, so this
 improvement can be backported to earlier versions too.
 
+### Replace `@yaireo/tagify` library (advanced, ~5d)
+
+We are using `@yaireo/tagify` for our `Input\Field\Tag` input functionality. The library is
+increasingly unfit for our needs around accessibility and usability, and working around its
+limitations becomes increasingly hacky. The root cause is that the library renders its DOM
+elements purely on the client at initialisation time, making the HTML output unpredictable and
+server-side rendering impossible. Binding custom logic requires reaching into library internals
+via JS, since elements don't exist until an instance is live. A custom implementation would
+give us full control over the rendered markup, allowing us to bind logic directly to elements,
+and make the component behave like any other input in our system. We ran into the same problem
+with the file upload library, where working around these constraints made maintenance significantly
+more expensive than it needed to be. To avoid the same fate here, we should replace the library 
+with a custom implementation sometime soon.
+
+### Persistent `UI\Component\Table\Data` user preferences (advanced, ~3d)
+
+`Table\Data` keeps view-control state, such as the selected row count, column visibility
+and column sortation, through `UI\Storage`. This component implements that storage on top
+of `ILIAS\KeyValueStorage`, under the namespace segments `ui` / `storage`. A fully
+authenticated user keeps the state in the persistent subject scope, so it survives the
+session. Everyone else keeps it in the session scope.
+
+What remains is the preference policy: which values last how long, and whether that
+depends on context. Different durations (transient, persistent, none) are likely, which
+is why this task also benefits from semantic defaults (see below). Table ids are optional
+today; making them mandatory would apply that policy to every table.
+
+### Implement semantic defaults (advanced, ~3d)
+
+The UI framework currently defines various default values for the look and feel of components and/or
+lets consumers define them. A good example for this is the current `UI\Component\Table\Data` component,
+which needs to define a great amount of values and usually forces the consumer to define them, because
+they are not appropriate for their use-case. This leads to much inconsistency between these values for
+the same components, making them seemingly unpredictable to our end-users.
+
+We realised this flexiblity needs to be structured by defining a shared vocabulary of the categorised
+and grouped factors that may affect the chosen values. This way, we can derive values from clear
+semantic descriptions rather than accepting different values from each consumer.
+
+Our goal is to define semantic descriptions as enumerations which can be used to speak about the target
+audience and/or user-intents, rather than concrete values. E.g. a table should probably look and feel
+different to system administrators, who want to find specific data fast, than for students, who need to
+browse the data slowly. There could be such enumerations that are viable for all components, but also
+enumerations which are specific to a component. Appropriate namespaces should be chosen.
+
+### Implement external link safeguard (beginner, ~2d)
+
+The `UI\Component\Link` component family should provide a possible safeguard for links that point to
+external resources. The safeguard should be used whenever such a link is built and the safeguard should
+prompt the user to confirm, whether its OK to open this link or not.
+
+Since the factory accepts `string` and `Data\URI` for resources, we cannot easily derive this information
+without some obscure dependencies to ILIAS. Therefore we may introduce an additional flag inside each
+factory method, that stays optional but should be required in the future.
+
+The safeguard itself could be implemented as prompt, modal, or even as a popover. Some research and
+accessibility evaluations should provide some insight into what is most suitable there.
+
+### Streamline template-embedding mechanisms (expert, ~5d)
+
+There are several different problems that occur during the rendering of a component where solutions require
+to embed content into the components actual template:
+
+* `UI\Component\HasHelpTopics`: tooltip embedding, encapsulated in a dedicated renderer class
+* `UI\Component\JavaScriptBindable`: JavaScript embedding (currently only an ID attribute, but this will change in the
+future), implemented entirely inside the `UI\Render\AbstractComponentRenderer`.
+* Dynamic heading levels: not yet implemented, but will require to embed the correct heading-level (h1-h6).
+* Possibly others: there are probably other solutions which are not (yet) implemented centrally.
+
+These mechanisms should be analysed and streamlined so there is a single documented mechanism that can be used for
+all of the above solutions to embed something into the actual template of a component. During this analysis it must
+be considered, that we may change our template engine soon and that a migration of the new mechanism to a possible
+engine like Twig or Blade is possible. Its even possible this solution becomes obsolete if we switch to such template
+engines.
+
+### Introduce client-side configuration object (advanced, ~5d)
+
+Client-side configuration values, such as debounce delays or visibility durations, are currently hardcoded as inline
+constants – scattered across our JavaScript code-base. For configuration values like this on the server we have already
+a concept in place, where we hide values like this behind dedicated interfaces, so potentially the system can offer
+real implementations to alter some values. This pattern was established during the migration of the UI framework towards
+the new component bootstrap mechanism. Since configuration values on the client are currently left behind, we should
+create a concept for the integration of these values into the bootstrap mechanism as well. The difficulty here lies in
+how we transfer these values from the server to our client in a sophisticated manner. Since values like this do not
+change once the application is built, it only makes sense to compile them into an artifact. Ideally this artifact would
+contain an object that is exported from a `.js` file, which can be imported directly by our ES6 modules (components).
+Alternatively, we build this as a string and store this in an `.php` artifact and ship its content via our component
+renderers, so it is available as global state (e.g. `il.UI.Config`).
+
 ## Long Term
 
 ### Mark Some Components as Internal

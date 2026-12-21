@@ -24,6 +24,8 @@
 * @author		Helmut Schottmüller <helmut.schottmueller@mac.com>
 * @version	$Id$
 * @ingroup components\ILIASTestQuestionPool
+ *
+ * @deprecated Use normalized question import instead
 */
 class assClozeTestImport extends assQuestionImport
 {
@@ -310,8 +312,7 @@ class assClozeTestImport extends assQuestionImport
             $gap_combinations = new assClozeGapCombination($this->db);
             $gap_combinations->clearGapCombinationsFromDb($this->object->getId());
             $gap_combinations->importGapCombinationToDb($this->object->getId(), $combinations);
-            $gap_combinations->loadFromDb($this->object->getId());
-            $this->object->setGapCombinations($gap_combinations);
+            $this->object->setGapCombinations($gap_combinations->loadFromDb($this->object->getId()));
             $this->object->setGapCombinationsExists(true);
         }
 
@@ -328,7 +329,7 @@ class assClozeTestImport extends assQuestionImport
             foreach (ilSession::get('import_mob_xhtml') as $mob) {
                 $importfile = $importdirectory . DIRECTORY_SEPARATOR . $mob['uri'];
                 global $DIC;
-                $DIC['ilLog']->write(__METHOD__ . ': import mob from dir: ' . $importfile);
+                $DIC['ilLog']->info('import mob from dir: ' . $importfile);
 
                 $media_object = ilObjMediaObject::_saveTempFileAsMediaObject(basename($importfile), $importfile, false);
                 $questiontext = str_replace('src="' . $mob['mob'] . '"', 'src="' . 'il_' . IL_INST_ID . '_mob_' . $media_object->getId() . '"', $questiontext);

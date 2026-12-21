@@ -203,7 +203,6 @@ final class Delivery
         }
         $finfo = finfo_open(FILEINFO_MIME_TYPE);
         $info = finfo_file($finfo, $this->getPathToFile());
-        finfo_close($finfo);
         if ($info) {
             $this->setMimeType($info);
 
@@ -556,10 +555,10 @@ final class Delivery
         $response = $this->http->response();
         $response = $response->withHeader(
             ResponseHeader::CONTENT_DISPOSITION,
-            $this->getDisposition()
-                                               . '; filename="'
-                                               . $this->getDownloadFileName()
-                                               . '"'
+            (new \ILIAS\FileDelivery\Delivery\ContentDispositionHeader())->build(
+                $this->getDisposition(),
+                $this->getDownloadFileName()
+            )
         );
         $response = $response->withHeader('Content-Description', $this->getDownloadFileName());
         $this->http->saveResponse($response);

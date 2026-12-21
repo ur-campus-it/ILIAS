@@ -23,8 +23,6 @@ namespace ILIAS\UI\Implementation\Component\Listing\Entity;
 use ILIAS\UI\Implementation\Render\AbstractComponentRenderer;
 use ILIAS\UI\Renderer as RendererInterface;
 use ILIAS\UI\Component;
-use ILIAS\UI\Implementation\Render\ResourceRegistry;
-use ILIAS\UI\Implementation\Render\Template;
 
 class Renderer extends AbstractComponentRenderer
 {
@@ -33,18 +31,35 @@ class Renderer extends AbstractComponentRenderer
      */
     public function render(Component\Component $component, RendererInterface $default_renderer): string
     {
-        if ($component instanceof Component\Listing\Entity\EntityListing) {
-            return $this->renderEntityListing($component, $default_renderer);
+        if ($component instanceof Standard) {
+            return $this->renderStandardEntityList($component, $default_renderer);
+        }
+        if ($component instanceof Grid) {
+            return $this->renderGridEntityList($component, $default_renderer);
         }
         $this->cannotHandleComponent($component);
     }
 
-    protected function renderEntityListing(EntityListing $component, RendererInterface $default_renderer): string
+    protected function renderStandardEntityList(Standard $component, RendererInterface $default_renderer): string
     {
-        $tpl = $this->getTemplate('tpl.entitylisting.html', true, true);
+        $tpl = $this->getTemplate('tpl.entity_standard.html', true, true);
 
         foreach ($component->getEntities(
             $this->getUIFactory()
+        ) as $entity) {
+            $tpl->setCurrentBlock('entry');
+            $tpl->setVariable('ENTITY', $default_renderer->render($entity));
+            $tpl->parseCurrentBlock();
+        }
+        return $tpl->get();
+    }
+
+    protected function renderGridEntityList(Grid $component, RendererInterface $default_renderer): string
+    {
+        $tpl = $this->getTemplate('tpl.entity_grid.html', true, true);
+
+        foreach ($component->getEntities(
+            $this->getUIFactory(),
         ) as $entity) {
             $tpl->setCurrentBlock('entry');
             $tpl->setVariable('ENTITY', $default_renderer->render($entity));

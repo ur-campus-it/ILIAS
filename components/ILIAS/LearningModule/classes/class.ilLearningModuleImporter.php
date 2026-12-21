@@ -16,6 +16,7 @@
  *
  *********************************************************************/
 
+use ILIAS\COPage\Page\PageManagerInterface;
 use ILIAS\LearningModule\ReadingTime\ReadingTimeManager;
 
 /**
@@ -25,11 +26,19 @@ use ILIAS\LearningModule\ReadingTime\ReadingTimeManager;
  */
 class ilLearningModuleImporter extends ilXmlImporter
 {
+    protected PageManagerInterface $page_manager;
     protected ReadingTimeManager $reading_time_manager;
     protected array $qtis;
     protected ilLearningModuleDataSet $ds;
     protected ilImportConfig $config;
     protected ilLogger $log;
+
+    public function __construct()
+    {
+        parent::__construct();
+        global $DIC;
+        $this->page_manager = $DIC->copage()->internal()->domain()->page();
+    }
 
     public function init(): void
     {
@@ -129,7 +138,7 @@ class ilLearningModuleImporter extends ilXmlImporter
         $this->log->debug("pg map entries: " . count($pg_map));
         foreach ($pg_map as $pg_id) {
             $lm_id = ilLMPageObject::_lookupContObjID($pg_id);
-            ilLMPage::_writeParentId("lm", $pg_id, $lm_id);
+            $this->page_manager->writeParentId("lm", $pg_id, $lm_id);
             $this->log->debug("write parent id, pg id: " . $pg_id . ", lm id: " . $lm_id);
         }
 
@@ -182,10 +191,31 @@ class ilLearningModuleImporter extends ilXmlImporter
         $alls_map = $a_mapping->getMappingsOfEntity("components/ILIAS/LearningModule", "lm_style");
         foreach ($alls_map as $new_lm_id => $old_style_id) {
             $new_style_id = (int) $a_mapping->getMapping("components/ILIAS/Style", "sty", $old_style_id);
-            if ($new_lm_id > 0 && $new_style_id > 0) {
-                ilObjStyleSheet::writeStyleUsage($new_lm_id, $new_style_id);
-                ilObjStyleSheet::writeOwner($new_lm_id, $new_style_id);
+            if (
+                $new_lm_id <= 0 ||
+                $new_style_id <= 0 ||
+                ilObjStyleSheet::lookupObjectStyle((int) $new_lm_id) > 0
+            ) {
+                continue;
             }
+
+            $source_lm_id = array_search(
+                (string) $new_lm_id,
+                $a_mapping->getMappingsOfEntity("components/ILIAS/ILIASObject", "obj"),
+                true
+            );
+            if ($source_lm_id !== false && (int) $a_mapping->getMapping(
+                "components/ILIAS/Style",
+                "source_usage",
+                (string) $source_lm_id
+            ) === (int) $old_style_id) {
+                continue;
+            }
+
+            $style_obj = ilObjectFactory::getInstanceByObjId($new_style_id, false);
+            $owned_style_id = $style_obj->ilClone();
+            ilObjStyleSheet::writeStyleUsage((int) $new_lm_id, $owned_style_id);
+            ilObjStyleSheet::writeOwner((int) $new_lm_id, $owned_style_id);
         }
 
         // menu item ref ids

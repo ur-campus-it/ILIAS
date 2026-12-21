@@ -18,6 +18,8 @@
 
 declare(strict_types=1);
 
+use ILIAS\Mail\Attachments\MailAttachments;
+
 /**
  * @author       Alexander Killing <killing@leifos.de>
  * @ilCtrl_Calls ilSurveyRaterGUI: ilRepositorySearchGUI
@@ -130,7 +132,7 @@ class ilSurveyRaterGUI
         $radg->addOption($op1);
         $radg->setValue("direct");
 
-        $user = new \ilTextInputGUI($lng->txt("obj_user"), "user");
+        $user = new \ilTextInputGUI($lng->txt("username"), "user");
         $user->setDataSource(
             $ctrl->getLinkTargetByClass(
                 "ilsurveyratergui",
@@ -385,7 +387,7 @@ class ilSurveyRaterGUI
                         "", // bcc
                         $subj, // subject
                         $mytxt, // message
-                        array() // attachments
+                        MailAttachments::empty() // attachments
                     );
 
                     $this->survey->set360RaterSent(

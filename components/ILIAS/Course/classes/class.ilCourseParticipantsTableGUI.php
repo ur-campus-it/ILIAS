@@ -38,6 +38,7 @@ class ilCourseParticipantsTableGUI extends ilParticipantTableGUI
     protected ilRbacReview $rbacReview;
     protected ilObjUser $user;
     protected Profile $profile;
+    protected \ILIAS\Refinery\Factory $refinery;
     protected array $cached_user_names = [];
 
     public function __construct(
@@ -72,6 +73,7 @@ class ilCourseParticipantsTableGUI extends ilParticipantTableGUI
         $this->rbacReview = $DIC->rbac()->review();
         $this->user = $DIC->user();
         $this->profile = $DIC['user']->getProfile();
+        $this->refinery = $DIC->refinery();
 
         $this->setId('crs_' . $this->getRepositoryObject()->getId());
         parent::__construct($a_parent_obj, 'participants');
@@ -146,7 +148,12 @@ class ilCourseParticipantsTableGUI extends ilParticipantTableGUI
     {
         $this->tpl->setVariable('VAL_ID', $a_set['usr_id']);
         $this->tpl->setVariable('VAL_NAME', $a_set['lastname'] . ', ' . $a_set['firstname']);
-        $this->tpl->setVariable('SELECT_PARTICIPANT', $this->lng->txt("select") . ' ' . $a_set['lastname'] . ', ' . $a_set['firstname']);
+        $this->tpl->setVariable(
+            'SELECT_PARTICIPANT',
+            $this->refinery->encode()->htmlAttributeValue()->transform(
+                "{$this->lng->txt('select')} {$a_set['lastname']}, {$a_set['firstname']}"
+            )
+        );
 
         if (
             !$this->access->checkAccessOfUser($a_set['usr_id'], 'read', '', $this->getRepositoryObject()->getRefId()) &&
@@ -202,8 +209,8 @@ class ilCourseParticipantsTableGUI extends ilParticipantTableGUI
 
                 case 'prtf':
                     $tmp = array();
-                    if (is_array($a_set['prtf'])) {
-                        foreach ($a_set['prtf'] as $prtf_url => $prtf_txt) {
+                    if (is_array($a_set['prtf_data'])) {
+                        foreach ($a_set['prtf_data'] as $prtf_url => $prtf_txt) {
                             $tmp[] = '<a href="' . $prtf_url . '">' . $prtf_txt . '</a>';
                         }
                     }

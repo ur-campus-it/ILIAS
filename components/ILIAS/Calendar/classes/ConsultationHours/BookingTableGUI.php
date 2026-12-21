@@ -182,7 +182,7 @@ class BookingTableGUI implements DataRetrieval
      */
     protected function getColumns(): array
     {
-        if ($this->user->getTimeFormat() === \ilCalendarSettings::TIME_FORMAT_12) {
+        if ((int) $this->user->getTimeFormat() === \ilCalendarSettings::TIME_FORMAT_12) {
             $format = $this->data_factory->dateFormat()->withTime12($this->user->getDateFormat());
         } else {
             $format = $this->data_factory->dateFormat()->withTime24($this->user->getDateFormat());
@@ -207,15 +207,15 @@ class BookingTableGUI implements DataRetrieval
             'booking_participant' => $this->ui_factory
                     ->table()
                     ->column()
-                    ->linkListing($this->lng->txt('cal_ch_booking_participants')),
+                    ->listing($this->lng->txt('cal_ch_booking_participants')),
             'booking_comment' => $this->ui_factory
                 ->table()
                 ->column()
-                ->linkListing($this->lng->txt('cal_ch_booking_col_comments')),
+                ->listing($this->lng->txt('cal_ch_booking_col_comments')),
             'booking_location' => $this->ui_factory
                 ->table()
                 ->column()
-                ->linkListing($this->lng->txt('cal_ch_target_object'))
+                ->listing($this->lng->txt('cal_ch_target_object'))
         ];
 
     }

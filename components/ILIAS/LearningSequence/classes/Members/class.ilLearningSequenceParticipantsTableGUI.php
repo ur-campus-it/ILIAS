@@ -141,8 +141,8 @@ class ilLearningSequenceParticipantsTableGUI extends ilParticipantTableGUI
             switch ($field) {
                 case 'prtf':
                     $tmp = array();
-                    if (array_key_exists('prtf', $a_set) && is_array($a_set['prtf'])) {
-                        foreach ($a_set['prtf'] as $prtf_url => $prtf_txt) {
+                    if (array_key_exists('prtf_data', $a_set) && is_array($a_set['prtf_data'])) {
+                        foreach ($a_set['prtf_data'] as $prtf_url => $prtf_txt) {
                             $tmp[] = '<a href="' . $prtf_url . '">' . $prtf_txt . '</a>';
                         }
                     }
@@ -367,7 +367,9 @@ class ilLearningSequenceParticipantsTableGUI extends ilParticipantTableGUI
         // Custom user data fields
         if ($udf_ids !== []) {
             $user_data = array_reduce(
-                $this->profile->getDataForMultiple($filtered_user_ids),
+                iterator_to_array(
+                    $this->profile->getDataForMultiple($filtered_user_ids)
+                ),
                 function (array $c, ProfileData $v) use ($udf_ids): array {
                     if (!$this->checkAcceptance($v->getId())) {
                         return $c;

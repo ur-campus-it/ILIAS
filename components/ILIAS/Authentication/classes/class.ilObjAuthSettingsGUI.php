@@ -18,6 +18,7 @@
 
 declare(strict_types=1);
 
+use ILIAS\AuthSOAP\ConnectionTester;
 use ILIAS\Authentication\Form\ApacheAuthSettingsForm;
 use ILIAS\Style\Content\GUIService;
 use ILIAS\components\Authentication\Pages\AuthPageEditorContext;
@@ -600,6 +601,28 @@ class ilObjAuthSettingsGUI extends ilObjectGUI
             $roles[$role['obj_id']] = $role['title'];
         }
 
+        $resolve_default_role = static function (string $stored_role_id, array $roles): int|string {
+            if ($roles === []) {
+                return '';
+            }
+
+            $role_id = (int) $stored_role_id;
+            if (array_key_exists($role_id, $roles)) {
+                return $role_id;
+            }
+
+            if (array_key_exists(4, $roles)) {
+                return 4;
+            }
+
+            return array_key_first($roles);
+        };
+
+        $default_role_value = $resolve_default_role(
+            $this->settings->get('soap_auth_user_default_role', '4'),
+            $roles
+        );
+
         $active = $this->ui_factory
             ->input()
             ->field()
@@ -688,7 +711,7 @@ class ilObjAuthSettingsGUI extends ilObjectGUI
                 $roles,
                 $this->lng->txt('auth_soap_user_default_role_desc')
             )
-            ->withValue($this->settings->get('soap_auth_user_default_role', '4'))
+            ->withValue($default_role_value)
             ->withAdditionalTransformation($this->refinery->int()->isGreaterThan(0));
 
         $allowlocal = $this->ui_factory
@@ -698,7 +721,7 @@ class ilObjAuthSettingsGUI extends ilObjectGUI
                 $this->lng->txt('auth_allow_local'),
                 $this->lng->txt('auth_soap_allow_local_desc')
             )
-            ->withValue((bool) $this->settings->get('soap_auth_user_default_role', ''));
+            ->withValue((bool) $this->settings->get('soap_auth_allow_local', ''));
 
         $access = $this->rbac_system->checkAccess('write', $this->object->getRefId());
         $inputs = [
@@ -791,8 +814,13 @@ class ilObjAuthSettingsGUI extends ilObjectGUI
             $test_form = $test_form->withRequest($this->request);
             $result = $test_form->getData();
             if ($result !== null) {
-                $panel_content[] = $this->ui_factory->legacy()->content(
-                    ilAuthSOAP::testConnection($result['ext_uid'], $result['soap_pw'], $result['new_user'])
+                $panel_content = array_merge(
+                    $panel_content,
+                    (new ConnectionTester($this->settings, $this->ui_factory, $this->logger))->testConnection(
+                        $result['ext_uid'],
+                        $result['soap_pw'],
+                        $result['new_user']
+                    )
                 );
             }
         }
@@ -969,6 +997,7 @@ class ilObjAuthSettingsGUI extends ilObjectGUI
                 break;
 
             case strtolower(ilObjectContentStyleSettingsGUI::class):
+                $this->checkPermission('write');
                 $this->setTitleAndDescription();
                 $this->setSubTabs('authSettings');
                 $this->tabs_gui->activateTab('authentication_settings');
@@ -1116,11 +1145,13 @@ class ilObjAuthSettingsGUI extends ilObjectGUI
                 ''
             );
 
-            $this->tabs_gui->addSubTab(
-                'style',
-                $this->lng->txt('cont_style'),
-                $this->ctrl->getLinkTargetByClass(ilObjectContentStyleSettingsGUI::class)
-            );
+            if ($this->access->checkAccess('write', '', $this->object->getRefId())) {
+                $this->tabs_gui->addSubTab(
+                    'style',
+                    $this->lng->txt('cont_style'),
+                    $this->ctrl->getLinkTargetByClass(ilObjectContentStyleSettingsGUI::class)
+                );
+            }
         }
     }
 
@@ -1155,6 +1186,10 @@ class ilObjAuthSettingsGUI extends ilObjectGUI
 
     public function saveApacheSettingsObject(): void
     {
+        if (!$this->rbac_system->checkAccess('write', $this->object->getRefId())) {
+            $this->ilias->raiseError($this->lng->txt('permission_denied'), $this->ilias->error_obj->MESSAGE);
+        }
+
         $form = (new ApacheAuthSettingsForm(
             $this->ref_id,
             $this,

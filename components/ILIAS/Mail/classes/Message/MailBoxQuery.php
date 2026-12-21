@@ -26,7 +26,6 @@ use DateTimeImmutable;
 use DateTimeZone;
 use ILIAS\Data\Order;
 use ilUserSearchOptions;
-use ILIAS\ResourceStorage\Identification\ResourceCollectionIdentification;
 
 class MailBoxQuery
 {
@@ -50,6 +49,7 @@ class MailBoxQuery
     private int $offset = 0;
     private MailBoxOrderColumn $order_column = self::DEFAULT_ORDER_COLUMN;
     private string $order_direction = self::DEFAULT_ORDER_DIRECTION;
+    private ?bool $scheduled_only = null;
 
     public function __construct(
         private readonly int $user_id,
@@ -58,7 +58,7 @@ class MailBoxQuery
         $this->db = $DIC->database();
     }
 
-    public function withFolderId(?int $folder_id): MailBoxQuery
+    public function withFolderId(?int $folder_id): self
     {
         $clone = clone $this;
         $clone->folder_id = $folder_id;
@@ -66,7 +66,7 @@ class MailBoxQuery
         return $clone;
     }
 
-    public function withSender(?string $sender): MailBoxQuery
+    public function withSender(?string $sender): self
     {
         $clone = clone $this;
         $clone->sender = $sender;
@@ -74,7 +74,7 @@ class MailBoxQuery
         return $clone;
     }
 
-    public function withRecipients(?string $recipients): MailBoxQuery
+    public function withRecipients(?string $recipients): self
     {
         $clone = clone $this;
         $clone->recipients = $recipients;
@@ -82,7 +82,7 @@ class MailBoxQuery
         return $clone;
     }
 
-    public function withSubject(?string $subject): MailBoxQuery
+    public function withSubject(?string $subject): self
     {
         $clone = clone $this;
         $clone->subject = $subject;
@@ -90,7 +90,7 @@ class MailBoxQuery
         return $clone;
     }
 
-    public function withBody(?string $body): MailBoxQuery
+    public function withBody(?string $body): self
     {
         $clone = clone $this;
         $clone->body = $body;
@@ -98,7 +98,7 @@ class MailBoxQuery
         return $clone;
     }
 
-    public function withIsUnread(?bool $is_unread): MailBoxQuery
+    public function withIsUnread(?bool $is_unread): self
     {
         $clone = clone $this;
         $clone->is_unread = $is_unread;
@@ -106,7 +106,7 @@ class MailBoxQuery
         return $clone;
     }
 
-    public function withIsSystem(?bool $is_system): MailBoxQuery
+    public function withIsSystem(?bool $is_system): self
     {
         $clone = clone $this;
         $clone->is_system = $is_system;
@@ -114,7 +114,7 @@ class MailBoxQuery
         return $clone;
     }
 
-    public function withHasAttachment(?bool $has_attachment): MailBoxQuery
+    public function withHasAttachment(?bool $has_attachment): self
     {
         $clone = clone $this;
         $clone->has_attachment = $has_attachment;
@@ -122,7 +122,7 @@ class MailBoxQuery
         return $clone;
     }
 
-    public function withPeriodStart(?DateTimeImmutable $period_start): MailBoxQuery
+    public function withPeriodStart(?DateTimeImmutable $period_start): self
     {
         $clone = clone $this;
         $clone->period_start = $period_start;
@@ -130,7 +130,7 @@ class MailBoxQuery
         return $clone;
     }
 
-    public function withPeriodEnd(?DateTimeImmutable $period_end): MailBoxQuery
+    public function withPeriodEnd(?DateTimeImmutable $period_end): self
     {
         $clone = clone $this;
         $clone->period_end = $period_end;
@@ -141,7 +141,7 @@ class MailBoxQuery
     /**
      * @param int[]|null $filtered_ids
      */
-    public function withFilteredIds(?array $filtered_ids): MailBoxQuery
+    public function withFilteredIds(?array $filtered_ids): self
     {
         $clone = clone $this;
         $clone->filtered_ids = $filtered_ids;
@@ -149,7 +149,7 @@ class MailBoxQuery
         return $clone;
     }
 
-    public function withLimit(int $limit): MailBoxQuery
+    public function withLimit(int $limit): self
     {
         $clone = clone $this;
         $clone->limit = $limit;
@@ -157,7 +157,7 @@ class MailBoxQuery
         return $clone;
     }
 
-    public function withOffset(int $offset): MailBoxQuery
+    public function withOffset(int $offset): self
     {
         $clone = clone $this;
         $clone->offset = $offset;
@@ -165,7 +165,7 @@ class MailBoxQuery
         return $clone;
     }
 
-    public function withOrderColumn(?MailBoxOrderColumn $order_column): MailBoxQuery
+    public function withOrderColumn(?MailBoxOrderColumn $order_column): self
     {
         $clone = clone $this;
         if ($order_column !== null) {
@@ -177,7 +177,7 @@ class MailBoxQuery
         return $clone;
     }
 
-    public function withOrderDirection(?string $order_direction): MailBoxQuery
+    public function withOrderDirection(?string $order_direction): self
     {
         $clone = clone $this;
         if (\in_array($order_direction, [Order::ASC, Order::DESC], true)) {
@@ -185,6 +185,14 @@ class MailBoxQuery
         } else {
             $clone->order_direction = self::DEFAULT_ORDER_DIRECTION;
         }
+
+        return $clone;
+    }
+
+    public function withScheduledOnly(?bool $scheduled_only): self
+    {
+        $clone = clone $this;
+        $clone->scheduled_only = $scheduled_only;
 
         return $clone;
     }
@@ -254,6 +262,7 @@ class MailBoxQuery
 
         if ($short) {
             $query = 'SELECT m.mail_id, m.user_id, m.folder_id, m.sender_id, m.send_time, '
+                . 'm.schedule_datetime, m.schedule_timezone, '
                 . 'm.m_status, m.m_subject, m.import_name, m.rcp_to, m.attachments'
                 . $this->getFrom()
                 . $this->getWhere();
@@ -277,34 +286,12 @@ class MailBoxQuery
         $res = $this->db->query($query);
 
         $set = [];
+        $mapper = new MailRecordMapper();
         while ($row = $this->db->fetchAssoc($res)) {
-            if (isset($row['attachments']) && \is_string($row['attachments']) && str_contains($row['attachments'], '{')) {
-                $unserialized_attachments = unserialize($row['attachments'], ['allowed_classes' => false]);
-                $row['attachments'] = \is_array($unserialized_attachments) ? $unserialized_attachments : null;
-            } elseif (isset($row['attachments']) && \is_string($row['attachments']) && $row['attachments'] !== '') {
-                $row['attachments'] = new ResourceCollectionIdentification($row['attachments']);
-            } else {
-                $row['attachments'] = null;
+            $record = $mapper->fromRow($row);
+            if ($record !== null) {
+                $set[] = $record;
             }
-
-            $set[] = new MailRecordData(
-                isset($row['mail_id']) ? (int) $row['mail_id'] : 0,
-                isset($row['user_id']) ? (int) $row['user_id'] : 0,
-                isset($row['folder_id']) ? (int) $row['folder_id'] : 0,
-                isset($row['sender_id']) ? (int) $row['sender_id'] : null,
-                isset($row['send_time']) ? new DateTimeImmutable($row['send_time']) : null,
-                isset($row['m_status']) ? (string) $row['m_status'] : null,
-                isset($row['m_subject']) ? (string) $row['m_subject'] : null,
-                isset($row['import_name']) ? (string) $row['import_name'] : null,
-                isset($row['use_placeholders']) ? (bool) $row['use_placeholders'] : false,
-                isset($row['m_message']) ? (string) $row['m_message'] : null,
-                isset($row['rcp_to']) ? (string) $row['rcp_to'] : null,
-                isset($row['rcp_cc']) ? (string) $row['rcp_cc'] : null,
-                isset($row['rcp_bcc']) ? (string) $row['rcp_bcc'] : null,
-                $row['attachments'],
-                isset($row['tpl_ctx_id']) ? (string) $row['tpl_ctx_id'] : null,
-                isset($row['tpl_ctx_params']) ? (string) $row['tpl_ctx_params'] : null
-            );
         }
 
         return $set;
@@ -405,6 +392,10 @@ class MailBoxQuery
                     ->format('Y-m-d H:i:s'),
                 ilDBConstants::T_TIMESTAMP
             );
+        }
+
+        if ($this->scheduled_only === true) {
+            $parts[] = 'm.schedule_datetime IS NOT NULL';
         }
 
         if (!empty($this->filtered_ids)) {

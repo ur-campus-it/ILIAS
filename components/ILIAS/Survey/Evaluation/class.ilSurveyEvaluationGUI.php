@@ -16,6 +16,8 @@
  *
  *********************************************************************/
 
+declare(strict_types=1);
+
 use ILIAS\UI\Component\Input\Container\Form;
 use ILIAS\UI\Component\Modal;
 
@@ -262,7 +264,7 @@ class ilSurveyEvaluationGUI
             $this->evaluation_manager->setAnonEvaluationAccess($this->request->getRefId());
             $this->evaluation();
         } else {
-            $this->tpl->setOnScreenMessage('failure', $this->lng->txt("svy_check_evaluation_wrong_key", true));
+            $this->tpl->setOnScreenMessage('failure', $this->lng->txt("svy_check_evaluation_wrong_key"));
             $this->cancelEvaluationAccess();
         }
     }
@@ -296,7 +298,7 @@ class ilSurveyEvaluationGUI
     ): void {
         $finished_ids = null;
         if ($this->object->get360Mode()) {
-            $appr_id = $this->request->getAppraiseeId();
+            $appr_id = $this->getAppraiseeId();
             if (!$appr_id) {
                 $this->ctrl->redirect($this, $details ? "evaluationdetails" : "evaluation");
             }
@@ -355,7 +357,7 @@ class ilSurveyEvaluationGUI
         $ov_row = 2;
         $question_index = 1;
         foreach ($this->object->getSurveyQuestions() as $qdata) {
-            $q_eval = SurveyQuestion::_instanciateQuestionEvaluation($qdata["question_id"], $finished_ids);
+            $q_eval = SurveyQuestion::_instanciateQuestionEvaluation((int) $qdata["question_id"], $finished_ids);
             $q_res = $q_eval->getResults();
             $ov_rows = $q_eval->exportResults($q_res, $do_title, $do_label);
 
@@ -423,7 +425,6 @@ class ilSurveyEvaluationGUI
     /**
      * Export details (excel only)
      * @param ilSurveyEvaluationResults|array $a_results
-     * @throws \PhpOffice\PhpSpreadsheet\Exception
      */
     protected function exportResultsDetailsExcel(
         ilExcel $a_excel,
@@ -862,7 +863,10 @@ class ilSurveyEvaluationGUI
 
             $panels = [];
             foreach ($this->object->getSurveyQuestions() as $qdata) {
-                $q_eval = SurveyQuestion::_instanciateQuestionEvaluation($qdata["question_id"], $finished_ids);
+                $q_eval = SurveyQuestion::_instanciateQuestionEvaluation(
+                    (int) $qdata["question_id"],
+                    $finished_ids
+                );
                 $q_res = $q_eval->getResults();
                 $results[] = $q_res;
 
@@ -879,7 +883,7 @@ class ilSurveyEvaluationGUI
                     // TABLE OF CONTENTS
                     if ($qdata["questionblock_id"] &&
                         $qdata["questionblock_id"] != $this->last_questionblock_id) {
-                        $qblock = ilObjSurvey::_getQuestionblock($qdata["questionblock_id"]);
+                        $qblock = ilObjSurvey::_getQuestionblock((int) $qdata["questionblock_id"]);
                         if ($qblock["show_blocktitle"]) {
                             $listing->node(
                                 $this->ui->factory()->legacy()->content($qdata["questionblock_title"]),
@@ -891,7 +895,7 @@ class ilSurveyEvaluationGUI
                                 "q" . $qdata["questionblock_id"]
                             );
                         }
-                        $this->last_questionblock_id = $qdata["questionblock_id"];
+                        $this->last_questionblock_id = (string) $qdata["questionblock_id"];
                     }
                     $anchor_id = "svyrdq" . $qdata["question_id"];
                     $listing->node(
@@ -923,8 +927,7 @@ class ilSurveyEvaluationGUI
         }
 
         if (!$details) {
-            $table_gui = new ilSurveyResultsCumulatedTableGUI($this, 'evaluation', $results);
-            $eval_tpl->setVariable('CUMULATED', $table_gui->getHTML());
+            $eval_tpl->setVariable('CUMULATED', $this->getResultsCumulatedTableHTML($results));
         }
 
         //
@@ -977,15 +980,16 @@ class ilSurveyEvaluationGUI
             if (is_array($entry)) {
                 $entry = implode("/", $entry);
             }
+            $entry = (string) $entry;
             $surround = false;
             if ($quoteAll) {
                 $surround = true;
             }
-            if (strpos($entry ?? "", "\"") !== false) {
+            if (strpos($entry, "\"") !== false) {
                 $entry = str_replace("\"", "\"\"", (string) $entry);
                 $surround = true;
             }
-            if (strpos($entry ?? "", $separator) !== false) {
+            if (strpos($entry, $separator) !== false) {
                 $surround = true;
             }
             // replace all CR LF with LF (for Excel for Windows compatibility
@@ -1024,7 +1028,7 @@ class ilSurveyEvaluationGUI
         $questions = array();
 
         foreach ($this->object->getSurveyQuestions() as $qdata) {
-            $q_eval = SurveyQuestion::_instanciateQuestionEvaluation($qdata["question_id"], null);
+            $q_eval = SurveyQuestion::_instanciateQuestionEvaluation((int) $qdata["question_id"], null);
             $q_res = $q_eval->getResults();
 
             $questions[$qdata["question_id"]] = array($q_eval, $q_res);
@@ -1069,7 +1073,7 @@ class ilSurveyEvaluationGUI
 
         $finished_ids = null;
         if ($this->object->get360Mode()) {
-            $appr_id = $this->request->getAppraiseeId();
+            $appr_id = $this->getAppraiseeId();
             if (!$appr_id) {
                 $this->ctrl->redirect($this, "evaluationuser");
             }
@@ -1083,7 +1087,7 @@ class ilSurveyEvaluationGUI
         $participants = $this->access_manager->canReadResultOfParticipants($finished_ids);
 
         foreach ($participants as $user) {
-            $user_id = $user["active_id"];
+            $user_id = (int) $user["active_id"];
 
             $row = array();
             $row[] = trim($user["lastname"] ?? "")
@@ -1195,9 +1199,75 @@ class ilSurveyEvaluationGUI
             $data = $this->evaluation_manager->getUserSpecificResults();
         }
 
-        $table_gui = new ilSurveyResultsUserTableGUI($this, 'evaluationuser');
-        $table_gui->setData($data);
-        $this->tpl->setContent($table_gui->getHTML());
+        $this->tpl->setContent($this->getResultsPerUserTableHTML($data));
+    }
+
+    protected function getResultsCumulatedTableHTML(array $results): string
+    {
+        $ui_factory = $this->gui->ui()->factory();
+        $column_factory = $ui_factory->table()->column();
+        $retrieval = ilSurveyResultsCumulatedTable::class;
+
+        // column id => [optional, visible by default]
+        $column_defs = [
+            $retrieval::COL_TITLE => [false, true],
+            $retrieval::COL_QUESTION => [true, true],
+            $retrieval::COL_QUESTION_TYPE => [true, true],
+            $retrieval::COL_USERS_ANSWERED => [true, true],
+            $retrieval::COL_USERS_SKIPPED => [true, true],
+            $retrieval::COL_MODE => [true, false],
+            $retrieval::COL_MODE_NR_OF_SELECTIONS => [true, false],
+            $retrieval::COL_MEDIAN => [true, true],
+            $retrieval::COL_ARITHMETIC_MEAN => [true, true]
+        ];
+        $columns = [];
+        foreach ($column_defs as $col_id => [$optional, $visible]) {
+            $column = $column_factory->text($this->lng->txt($col_id))
+                ->withIsSortable(false);
+            if ($optional) {
+                $column = $column->withIsOptional(true, $visible);
+            }
+            $columns[$col_id] = $column;
+        }
+
+        $table = $ui_factory->table()->data(
+            new ilSurveyResultsCumulatedTable($results),
+            $this->lng->txt("svy_eval_cumulated"),
+            $columns
+        )
+            ->withId("svy_res_cum")
+            ->withRequest($this->gui->http()->request());
+
+        return $this->gui->ui()->renderer()->render($table);
+    }
+
+    protected function getResultsPerUserTableHTML(array $data): string
+    {
+        \ilDatePresentation::setUseRelativeDates(false);
+
+        $ui_factory = $this->gui->ui()->factory();
+        $column_factory = $ui_factory->table()->column();
+        $retrieval = ilSurveyResultsPerUserTable::class;
+
+        $columns = [
+            $retrieval::COL_USERNAME => $column_factory->text($this->lng->txt("username")),
+            $retrieval::COL_QUESTION => $column_factory->text($this->lng->txt("question"))
+                ->withIsSortable(false),
+            $retrieval::COL_RESULTS => $column_factory->text($this->lng->txt("results"))
+                ->withIsSortable(false),
+            $retrieval::COL_WORKINGTIME => $column_factory->text($this->lng->txt("workingtime")),
+            $retrieval::COL_FINISHED => $column_factory->text($this->lng->txt("survey_results_finished"))
+        ];
+
+        $table = $ui_factory->table()->data(
+            new ilSurveyResultsPerUserTable($this->lng, $data),
+            $this->lng->txt("svy_eval_user"),
+            $columns
+        )
+            ->withId("svy_res_usr")
+            ->withRequest($this->gui->http()->request());
+
+        return $this->gui->ui()->renderer()->render($table);
     }
 
     public function competenceEval(): void
@@ -1235,7 +1305,7 @@ class ilSurveyEvaluationGUI
         $opts = $sskill->getAllAssignedSkillsAsOptions();
         $skills = array();
         foreach ($opts as $id => $o) {
-            $idarr = explode(":", $id);
+            $idarr = explode(":", (string) $id);
             $skills[$id] = array(
                 "id" => $id,
                 "title" => $o,
@@ -1400,7 +1470,10 @@ class ilSurveyEvaluationGUI
         }
 
         foreach ($this->object->getSurveyQuestions() as $qdata) {
-            $q_eval = SurveyQuestion::_instanciateQuestionEvaluation($qdata["question_id"], $a_finished_ids);
+            $q_eval = SurveyQuestion::_instanciateQuestionEvaluation(
+                (int) $qdata["question_id"],
+                $a_finished_ids
+            );
             foreach ($q_eval->getSumScores() as $finished_id => $sum_score) {
                 if ($sum_score === null) {
                     $sum_scores[$finished_id]["score"] = null;

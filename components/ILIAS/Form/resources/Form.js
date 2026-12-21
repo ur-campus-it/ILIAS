@@ -55,7 +55,7 @@ il.Form = {
       let label = '';
 
       input.parents('.input-group').next().addClass('help-block').removeClass('ui-input-file-input-error-msg');
-      input.get(0).files.forEach(
+      Array.from(input.get(0).files || []).forEach(
         (item) => {
           if (item.size <= input.attr('data-maxsize')) {
             dt.items.add(item);
@@ -182,7 +182,8 @@ il.Form = {
   //
 
   initLinkInput() {
-    $('a.ilLinkInputRemove').click(function (e) {
+    $(document).on('click', 'a.ilLinkInputRemove', function (e) {
+      e.preventDefault();
       let { id } = this.parentNode;
       id = id.substr(0, id.length - 4);
       $(`input[name=${il.Form.escapeSelector(id)}_ajax_type]`).val('');

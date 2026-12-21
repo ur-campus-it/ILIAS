@@ -18,6 +18,10 @@
 
 declare(strict_types=1);
 
+use ILIAS\Scripts\PHPStan\Attributes\AllowSuperglobalWrite;
+use ILIAS\HTTP\Services;
+use ILIAS\Refinery\Factory;
+
 class ilDclRecordEditGUI
 {
     /**
@@ -38,23 +42,20 @@ class ilDclRecordEditGUI
     protected ilObjUser $user;
     protected ilDclPropertyFormGUI $form;
     protected ilDclTableView $tableview;
-    protected ILIAS\HTTP\Services $http;
-    protected ILIAS\Refinery\Factory $refinery;
+    protected Services $http;
+    protected Factory $refinery;
 
     public function __construct(ilObjDataCollectionGUI $parent_obj, int $table_id, int $tableview_id)
     {
         global $DIC;
 
         $this->http = $DIC->http();
+        $this->ctrl = $DIC->ctrl();
+        $this->tpl = $DIC->ui()->mainTemplate();
+        $this->lng = $DIC->language();
+        $this->user = $DIC->user();
         $this->refinery = $DIC->refinery();
-
-        $this->ctrl = $DIC['ilCtrl'];
-        $this->tpl = $DIC['tpl'];
-        $this->lng = $DIC['lng'];
-        $this->user = $DIC['ilUser'];
         $this->parent_obj = $parent_obj;
-        $this->http = $DIC->http();
-        $this->refinery = $DIC->refinery();
         $this->tableview_id = $tableview_id;
         $this->table_id = $table_id;
 
@@ -321,10 +322,6 @@ class ilDclRecordEditGUI
                         } else {
                             $item->setValue((string) $default_value->getValue());
                         }
-                    } else {
-                        if ($item instanceof ilDclTextInputGUI) {
-                            $item->setValue("");
-                        }
                     }
                 }
                 $this->form->addItem($item);
@@ -482,6 +479,10 @@ class ilDclRecordEditGUI
     /**
      * Save record
      */
+    #[AllowSuperglobalWrite(
+        'adds a $_FILES entry for every file input the form expects, because the legacy file inputs read their state from there. The placeholders come from the request, so the shape of the added entries is client-controlled; narrowing this to the field names the form knows is open work.',
+        12
+    )]
     public function save(): void
     {
         global $DIC;
@@ -548,7 +549,7 @@ class ilDclRecordEditGUI
                 } catch (ilDclInputException $e) {
                     $valid = false;
                     $item = $this->form->getItemByPostVar('field_' . $field->getId());
-                    $item->setAlert($e->getMessage());
+                    $item?->setAlert($e->getMessage());
                 }
             }
         }

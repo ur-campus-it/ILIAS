@@ -747,14 +747,11 @@ class ilObjSessionGUI extends ilObjectGUI implements ilDesktopItemHandling
 
     protected function saveAndAssignMaterialsObject(): void
     {
-        $this->saveObject(false);
-
-        $this->ctrl->setParameter($this, 'ref_id', $this->object->getRefId());
-        $this->ctrl->setParameter($this, 'new_type', '');
-        $this->ctrl->redirect($this, 'materials');
+        $this->checkPermission('manage_materials');
+        $this->saveObject(true);
     }
 
-    public function saveObject(bool $a_redirect_on_success = true): void
+    public function saveObject(bool $redirect_to_materials_on_success = false): void
     {
         $ilUser = $this->user;
         $object_service = $this->object_service;
@@ -832,7 +829,11 @@ class ilObjSessionGUI extends ilObjectGUI implements ilDesktopItemHandling
 
         $this->createRecurringSessions((bool) $this->form->getInput("lp_preset"));
 
-        if ($a_redirect_on_success) {
+        if ($redirect_to_materials_on_success) {
+            $this->ctrl->setParameter($this, 'ref_id', $this->object->getRefId());
+            $this->ctrl->setParameter($this, 'new_type', '');
+            $this->ctrl->redirect($this, 'materials');
+        } else {
             $this->tpl->setOnScreenMessage('info', $this->lng->txt('event_add_new_event'), true);
             $this->ctrl->returnToParent($this);
         }
@@ -941,6 +942,7 @@ class ilObjSessionGUI extends ilObjectGUI implements ilDesktopItemHandling
 
     public function editObject(): void
     {
+        $this->checkPermission('write');
         $this->tabs_gui->setTabActive('settings');
 
         $this->initForm('edit');
@@ -950,6 +952,7 @@ class ilObjSessionGUI extends ilObjectGUI implements ilDesktopItemHandling
 
     public function updateObject(): void
     {
+        $this->checkPermission('write');
         $object_service = $this->object_service;
 
         $old_autofill = $this->object->hasWaitingListAutoFill();
@@ -1057,6 +1060,7 @@ class ilObjSessionGUI extends ilObjectGUI implements ilDesktopItemHandling
      */
     public function updateSessionTypeObject(): void
     {
+        $this->checkPermission('write');
         ilDidacticTemplateUtils::switchTemplate(
             $this->object->getRefId(),
             (int) $this->http->request()->getParsedBody()['sess_type']
@@ -1071,6 +1075,7 @@ class ilObjSessionGUI extends ilObjectGUI implements ilDesktopItemHandling
      */
     protected function initContainer(bool $a_init_participants = false)
     {
+        $this->checkPermission('manage_materials');
         $tree = $this->tree;
 
         $is_course = $is_group = false;
@@ -1105,6 +1110,7 @@ class ilObjSessionGUI extends ilObjectGUI implements ilDesktopItemHandling
 
     public function materialsObject(): void
     {
+        $this->checkPermission('manage_materials');
         $this->tabs_gui->activateTab('materials');
 
         $parent_ref_id = $this->tree->getParentId($this->object->getRefId());
@@ -1118,7 +1124,7 @@ class ilObjSessionGUI extends ilObjectGUI implements ilDesktopItemHandling
                 $this->object->getRefId()
             )
         );
-        $gui->render();
+        $gui->renderToolbarAction();
         $this->ctrl->clearParameterByClass($parent_gui_class, 'ref_id');
 
         $this->event_items = new ilEventItems($this->object->getId());
@@ -1148,7 +1154,7 @@ class ilObjSessionGUI extends ilObjectGUI implements ilDesktopItemHandling
         $parent_gui_class = 'ilObj' . $this->obj_definition->getClassName($parent_type) . 'GUI';
         $parent_gui = new $parent_gui_class('', $parent_ref_id, true, false);
         $types = $parent_gui->getCreatableObjectTypes();
-        foreach (array_merge(['itgr', 'sess' ], $this->objDefinition->getSideBlockTypes()) as $type_to_remove) {
+        foreach (array_merge(['obgr', 'sess' ], $this->objDefinition->getSideBlockTypes()) as $type_to_remove) {
             unset($types[$type_to_remove]);
         }
         return $types;
@@ -1172,6 +1178,7 @@ class ilObjSessionGUI extends ilObjectGUI implements ilDesktopItemHandling
 
     public function removeMaterialsObject(): void
     {
+        $this->checkPermission('manage_materials');
         $items_checked = $this->requested_items;
 
         $this->event_items = new ilEventItems($this->object->getId());
@@ -1182,6 +1189,7 @@ class ilObjSessionGUI extends ilObjectGUI implements ilDesktopItemHandling
 
     public function saveMaterialsObject(): void
     {
+        $this->checkPermission('manage_materials');
         $this->event_items = new ilEventItems($this->object->getId());
         $db_items = $this->event_items->getItems();
 
@@ -1281,119 +1289,6 @@ class ilObjSessionGUI extends ilObjectGUI implements ilDesktopItemHandling
             $this->lng->txt('no');
 
         return $data;
-    }
-
-    public function eventsListObject(): void
-    {
-        $ilAccess = $this->access;
-        $ilUser = $this->user;
-        $tree = $this->tree;
-
-        if (!$ilAccess->checkAccess('manage_members', '', $this->object->getRefId())) {
-            $this->ilErr->raiseError($this->lng->txt('msg_no_perm_read'), $this->ilErr->MESSAGE);
-        }
-
-        $this->tpl->addBlockFile('ADM_CONTENT', 'adm_content', 'tpl.sess_list.html', 'components/ILIAS/Session');
-        $this->__showButton($this->ctrl->getLinkTarget($this, 'exportCSV'), $this->lng->txt('event_csv_export'));
-
-        $this->tpl->addBlockFile("EVENTS_TABLE", "events_table", "tpl.table.html");
-        $this->tpl->addBlockFile('TBL_CONTENT', 'tbl_content', 'tpl.sess_list_row.html', 'components/ILIAS/Session');
-
-        $members_obj = $this->initContainer(true);
-        $members = $members_obj->getParticipants();
-        $members = ilUtil::_sortIds($members, 'usr_data', 'lastname', 'usr_id');
-
-        // Table
-        $tbl = new ilTableGUI();
-        $tbl->setTitle(
-            $this->lng->txt("event_overview"),
-            'standard/icon_usr.svg',
-            $this->lng->txt('obj_usr')
-        );
-        $this->ctrl->setParameter($this, 'offset', $this->requested_offset);
-
-        $course_ref_id = $tree->checkForParentType($this->object->getRefId(), 'crs');
-        $events = [];
-        foreach ($tree->getSubTree($tree->getNodeData($course_ref_id), false, ['sess']) as $event_id) {
-            $tmp_event = ilObjectFactory::getInstanceByRefId($event_id, false);
-            if (!is_object($tmp_event) || $tmp_event->getType() != 'sess') {
-                continue;
-            }
-            $events[] = $tmp_event;
-        }
-
-        $headerNames = [];
-        $headerVars = [];
-        $colWidth = [];
-
-        $headerNames[] = $this->lng->txt('name');
-        $headerVars[] = "name";
-        $colWidth[] = '20%';
-
-        for ($i = 1; $i <= count($events); $i++) {
-            $headerNames[] = $i;
-            $headerVars[] = "event_" . $i;
-            $colWidth[] = 80 / count($events) . "%";
-        }
-
-        $this->tpl->setVariable("FORMACTION", $this->ctrl->getFormAction($this));
-        $tbl->setHeaderNames($headerNames);
-        $tbl->setHeaderVars($headerVars, $this->ctrl->getParameterArray($this));
-        $tbl->setColumnWidth($colWidth);
-
-        $tbl->setOrderColumn($this->requested_sort_by);
-        $tbl->setOrderDirection($this->requested_sort_order);
-        $tbl->setOffset($this->requested_offset);
-        $tbl->setMaxCount(count($members));
-        $tbl->setFooter("tblfooter", $this->lng->txt("previous"), $this->lng->txt("next"));
-
-        $sliced_users = array_slice($members, $this->requested_offset, ilSession::get("tbl_limit"));
-        $tbl->disable('sort');
-        $tbl->render();
-
-        $counter = 0;
-        foreach ($sliced_users as $user_id) {
-            foreach ($events as $event_obj) {
-                $this->tpl->setCurrentBlock("eventcols");
-
-                $event_part = new ilEventParticipants($this->object->getId());
-
-                {
-                    $this->tpl->setVariable("IMAGE_PARTICIPATED", $event_part->hasParticipated($user_id) ?
-                                            ilUtil::getImagePath('standard/icon_ok.svg') :
-                                            ilUtil::getImagePath('standard/icon_not_ok.svg'));
-
-                    $this->tpl->setVariable("PARTICIPATED", $event_part->hasParticipated($user_id) ?
-                                        $this->lng->txt('event_participated') :
-                                        $this->lng->txt('event_not_participated'));
-                }
-
-                $this->tpl->parseCurrentBlock();
-            }
-
-            $this->tpl->setCurrentBlock("tbl_content");
-            $name = ilObjUser::_lookupName($user_id);
-            $this->tpl->setVariable("LASTNAME", $name['lastname']);
-            $this->tpl->setVariable("FIRSTNAME", $name['firstname']);
-            $this->tpl->setVariable("LOGIN", ilObjUser::_lookupLogin($user_id));
-            $this->tpl->parseCurrentBlock();
-        }
-
-        $this->tpl->setVariable("HEAD_TXT_LEGEND", $this->lng->txt("legend"));
-        $this->tpl->setVariable("HEAD_TXT_DIGIT", $this->lng->txt("event_digit"));
-        $this->tpl->setVariable("HEAD_TXT_EVENT", $this->lng->txt("event"));
-        $this->tpl->setVariable("HEAD_TXT_LOCATION", $this->lng->txt("event_location"));
-        $this->tpl->setVariable("HEAD_TXT_DATE_TIME", $this->lng->txt("event_date_time"));
-        $i = 1;
-        foreach ($events as $event_obj) {
-            $this->tpl->setCurrentBlock("legend_loop");
-            $this->tpl->setVariable("LEGEND_DIGIT", $i++);
-            $this->tpl->setVariable("LEGEND_EVENT_TITLE", $event_obj->getTitle());
-            $this->tpl->setVariable("LEGEND_EVENT_DESCRIPTION", $event_obj->getDescription());
-            $this->tpl->setVariable("LEGEND_EVENT_LOCATION", $event_obj->getLocation());
-            $this->tpl->setVariable("LEGEND_EVENT_APPOINTMENT", $event_obj->getFirstAppointment()->appointmentToString());
-            $this->tpl->parseCurrentBlock();
-        }
     }
 
     protected function __showButton(string $cmd, string $text, string $target = ''): void
@@ -1570,7 +1465,7 @@ class ilObjSessionGUI extends ilObjectGUI implements ilDesktopItemHandling
                 )
         );
 
-        $gallery = new ilCheckboxInputGUI($this->lng->txt('sess_show_members'), 'show_members');
+        $gallery = new ilCheckboxInputGUI($this->lng->txt('sess_members_gallery'), 'show_members');
         $gallery->setChecked($this->object->getShowMembers());
         $gallery->setInfo($this->lng->txt('sess_show_participants_info'));
         $this->form->addItem($gallery);

@@ -22,6 +22,10 @@ namespace ILIAS\Portfolio;
 
 use ILIAS\DI\Container;
 use ILIAS\Repository\GlobalDICGUIServices;
+use ILIAS\Portfolio\Administration\PortfolioRoleAssignmentTableBuilder;
+use ILIAS\Portfolio\Page\PortfolioPageTableBuilder;
+use ILIAS\Repository\Permission\CmdPermissionInterface;
+use ILIAS\Portfolio\Permission\PortfolioCmdPermission;
 
 class InternalGUIService
 {
@@ -45,12 +49,62 @@ class InternalGUIService
         );
     }
 
+    public function cmdPerm(
+        ?\ilPortfolioAccessHandler $portfolio_access,
+        ?\ilAccessHandler $repo_access,
+        int $node_id,
+        ?StandardGUIRequest $request = null
+    ): Permission\PortfolioCmdPermission {
+        return new Permission\PortfolioCmdPermission(
+            $this->domain_service->lng(),
+            $portfolio_access,
+            $repo_access,
+            $this->mainTemplate(),
+            $this->ctrl(),
+            $request ?? $this->standardRequest(),
+            $node_id
+        );
+    }
+
+
     public function settings(
     ): Settings\GUIService {
         return self::$instance["settings"] ??= new Settings\GUIService(
             $this->data_service,
             $this->domain_service,
             $this
+        );
+    }
+
+    public function portfolioPageTableBuilder(
+        int $portfolio_id,
+        object $parent_gui,
+        string $parent_cmd,
+        PortfolioCmdPermission $cmd_permission,
+        string $permission_entity
+    ): PortfolioPageTableBuilder {
+        return new PortfolioPageTableBuilder(
+            $this->domain_service,
+            $this,
+            $portfolio_id,
+            $parent_gui,
+            $parent_cmd,
+            $cmd_permission,
+            $permission_entity
+        );
+    }
+
+    public function portfolioRoleAssignmentTableBuilder(
+        bool $has_write_permission,
+        object $parent_gui,
+        string $parent_cmd
+    ): PortfolioRoleAssignmentTableBuilder {
+        return new PortfolioRoleAssignmentTableBuilder(
+            $this->domain_service,
+            $this,
+            $has_write_permission,
+            $parent_gui,
+            $parent_cmd
         );
     }
 

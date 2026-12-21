@@ -35,9 +35,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
  */
 class GlyphTest extends ILIAS_UI_TestBase
 {
+    use LanguageStubs;
+
     public function getGlyphFactory(): G\Factory
     {
-        return new I\Symbol\Glyph\Factory();
+        return new I\Symbol\Glyph\Factory($this->createRelayArgumentLanguageStub());
     }
 
     public function getCounterFactory(): C\Factory
@@ -106,6 +108,13 @@ class GlyphTest extends ILIAS_UI_TestBase
         G\Glyph::DRAG_HANDLE => "glyphicon glyphicon-dragHandle",
         G\Glyph::CHECKED => "glyphicon glyphicon-checked",
         G\Glyph::UNCHECKED => "glyphicon glyphicon-unchecked",
+        G\Glyph::PRESENTER => "glyphicon glyphicon-presenter",
+        G\Glyph::OWNER => "glyphicon glyphicon-owner",
+        G\Glyph::DATE => "glyphicon glyphicon-date",
+        G\Glyph::LOCATION => "glyphicon glyphicon-location",
+        G\Glyph::COPY => "glyphicon glyphicon-copy",
+        G\Glyph::QR_CODE => "glyphicon glyphicon-qrcode",
+        G\Glyph::SHARE => "glyphicon glyphicon-share",
     );
 
     public static array $aria_labels = array(
@@ -169,6 +178,13 @@ class GlyphTest extends ILIAS_UI_TestBase
         G\Glyph::DRAG_HANDLE => "drag_handle",
         G\Glyph::CHECKED => "checked",
         G\Glyph::UNCHECKED => "unchecked",
+        G\Glyph::PRESENTER => "presenter",
+        G\Glyph::OWNER => "owner",
+        G\Glyph::DATE => "date",
+        G\Glyph::LOCATION => "location",
+        G\Glyph::COPY => "copy",
+        G\Glyph::QR_CODE => "show_qr_code",
+        G\Glyph::SHARE => "share",
     );
 
     #[\PHPUnit\Framework\Attributes\DataProvider('getGlyphTypeProvider')]
@@ -402,7 +418,8 @@ class GlyphTest extends ILIAS_UI_TestBase
             new ilImagePathResolver(),
             $this->createMock(DataFactory::class),
             $this->createMock(HelpTextRetriever::class),
-            $this->getUploadLimitResolver()
+            $this->getUploadLimitResolver(),
+            $this->getRefinery(),
         );
         $f = $this->getCounterFactory();
 

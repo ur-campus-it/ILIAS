@@ -20,6 +20,9 @@ declare(strict_types=1);
 
 namespace ILIAS;
 
+use ILIAS\Language\ComponentTranslation\LanguageFileDirectory;
+use ILIAS\Language\ComponentTranslation\ComponentLanguageFileDirectory;
+
 class ILIASObject implements Component\Component
 {
     public function init(
@@ -37,8 +40,14 @@ class ILIASObject implements Component\Component
                 $pull[\ILIAS\Refinery\Factory::class]
             );
         $contribute[Component\Resource\PublicAsset::class] = fn() =>
-            new Component\Resource\ComponentJS($this, "ilContainer.js");
+            new Component\Resource\ComponentJS($this, 'js/dist/ilContainer.js');
         $contribute[Component\Resource\PublicAsset::class] = fn() =>
-            new Component\Resource\ComponentJS($this, "ilCopyRedirection.js");
+            new Component\Resource\ComponentJS($this, 'js/dist/ilCopyRedirection.js');
+        $contribute[Component\Resource\PublicAsset::class] = fn() =>
+            new Component\Resource\ComponentJS($this, 'js/dist/iliasobject.js');
+        $contribute[LanguageFileDirectory::class] = fn() => new ComponentLanguageFileDirectory(
+            $this,
+            'obj'
+        );
     }
 }

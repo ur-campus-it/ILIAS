@@ -20,6 +20,7 @@ declare(strict_types=1);
 
 use ILIAS\Refinery\Factory as Refinery;
 use ILIAS\HTTP\Services as HTTPServices;
+use ILIAS\Scripts\PHPStan\Attributes\AllowSuperglobalWrite;
 
 /**
  * @classDescription Handles requests from external calendar applications
@@ -44,21 +45,6 @@ class ilCalendarRemoteAccessHandler
     public function getTokenHandler(): ?ilCalendarAuthenticationToken
     {
         return $this->token_handler;
-    }
-
-    /**
-     * Fetch client id, the chosen calendar...
-     */
-    public function parseRequest(): void
-    {
-        // before initialization: $_GET and $_COOKIE is required is unavoidable
-        // in the moment.
-        if ($_GET['client_id']) {
-            $_COOKIE['ilClientId'] = $_GET['client_id'];
-        } else {
-            $path_info_components = explode('/', $_SERVER['PATH_INFO']);
-            $_COOKIE['ilClientId'] = $path_info_components[1];
-        }
     }
 
     public function handleRequest(): bool
@@ -161,7 +147,7 @@ class ilCalendarRemoteAccessHandler
             return false;
         }
 
-        $GLOBALS['DIC']['ilAuthSession']->setAuthenticated(true, $this->getTokenHandler()->getUserId());
+        $GLOBALS['DIC']['ilAuthSession']->onLoginSuccess($this->getTokenHandler()->getUserId());
         ilInitialisation::initUserAccount();
 
         if (!$DIC->user() instanceof ilObjUser) {

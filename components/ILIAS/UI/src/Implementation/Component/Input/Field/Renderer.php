@@ -157,6 +157,9 @@ class Renderer extends AbstractComponentRenderer
             case ($component instanceof F\Hidden):
                 return $this->renderHiddenField($component);
 
+            case ($component instanceof F\HiddenList):
+                return $this->renderHiddenListField($component, $default_renderer);
+
             case ($component instanceof F\ColorSelect):
                 return $this->renderColorSelectField($component, $default_renderer);
 
@@ -934,6 +937,18 @@ class Renderer extends AbstractComponentRenderer
         return $template->get();
     }
 
+    protected function renderHiddenListField(F\HiddenList $input, RendererInterface $default_renderer): string
+    {
+        $generated_inputs = $input->getGeneratedDynamicInputs();
+        if (0 >= count($generated_inputs)) {
+            return '';
+        }
+        $template = $this->getTemplate('tpl.hidden_list.html', true, true);
+        $template->setVariable('HIDDEN_INPUTS', $default_renderer->render($generated_inputs));
+        $this->bindJSandApplyId($input, $template);
+        return $template->get();
+    }
+
     /**
      * @inheritdoc
      */
@@ -941,9 +956,8 @@ class Renderer extends AbstractComponentRenderer
     {
         parent::registerResources($registry);
         $registry->register('assets/css/tagify.css');
-        $registry->register('assets/js/tagInput.js');
 
-        $registry->register('assets/js/dropzone.min.js');
+        $registry->register('assets/js/dropzone-min.js');
         $registry->register('assets/js/dropzone.js');
         $registry->register('assets/js/input.js');
         $registry->register('assets/js/core.js');

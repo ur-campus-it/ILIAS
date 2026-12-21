@@ -86,6 +86,18 @@ interface Glyph extends Symbol
     public const DRAG_HANDLE = "dragHandle";
     public const CHECKED = "checked";
     public const UNCHECKED = "unchecked";
+    public const PRESENTER = "presenter";
+    public const OWNER = "owner";
+    public const DATE = "date";
+    public const LOCATION = "location";
+    public const COPY = 'copy';
+    public const QR_CODE = 'qrCode';
+    public const SHARE = 'share';
+
+    /**
+     * Override the default label text with a more specific one
+     */
+    public function withLabel(string $label): Glyph;
 
     /**
      * Get the type of the glyph.
